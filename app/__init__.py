@@ -1,0 +1,1 @@
+"""Fryday application package."""

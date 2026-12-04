@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fryday – UI/UX Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#0f1115;--tx:#f4f1ec;--mu:#a39e95;--gl:rgba(255,255,255,.06);--bd:rgba(255,255,255,.12);--ac:#ff6b35;--ac2:#ffb020;--ok:#2dd4bf;--wr:#fbbf24;--er:#f87171;color-scheme:dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1115}}
+:root[data-theme="light"]{--bg:#f6f1ea;--tx:#2a2118;--mu:#7a6e60;--gl:rgba(255,255,255,.7);--bd:rgba(120,80,40,.16);color-scheme:light}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f6f1ea;--tx:#2a2118;--mu:#7a6e60;--gl:rgba(255,255,255,.7);--bd:rgba(120,80,40,.16);color-scheme:light}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.55 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.orb{position:fixed;border-radius:50%;filter:blur(80px);opacity:.45;z-index:0;animation:fl 14s ease-in-out infinite alternate}
+.o1{width:380px;height:380px;background:var(--ac);top:-80px;left:-60px}.o2{width:340px;height:340px;background:#14b8a6;bottom:-80px;right:-40px;animation-delay:-5s}
+@keyframes fl{to{transform:translate(60px,40px) scale(1.2)}}
+.app{position:relative;z-index:1;display:flex;min-height:100vh}
+.glass{background:var(--gl);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--bd);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+aside{width:232px;margin:12px;padding:14px;position:sticky;top:12px;height:calc(100vh - 24px);display:flex;flex-direction:column;gap:6px;flex-shrink:0;overflow:auto}
+.logo{display:flex;align-items:center;gap:10px;margin-bottom:8px}.wm{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;font-size:23px;letter-spacing:-.03em}.wm i{font-style:normal;color:var(--ac)}
+.lg{color:#1b1206;font-weight:800;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:grid;place-items:center;animation:sp 6s linear infinite;transform-style:preserve-3d}
+@keyframes sp{50%{transform:rotateY(180deg)}}
+.nv{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;cursor:pointer;color:var(--mu);transition:.25s;border:0;background:none;font:inherit;text-align:left;width:100%}
+.nv:hover{background:var(--gl);color:var(--tx);transform:translateX(4px)}.nv.on{background:linear-gradient(90deg,var(--ac),var(--ac2));color:#1b1206;font-weight:700;box-shadow:0 6px 20px rgba(255,107,53,.4)}
+main{flex:1;padding:12px 16px 40px;min-width:0}
+.top{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;margin-bottom:16px;flex-wrap:wrap}
+h1,h2,h3,.kv{font-family:"Space Grotesk","Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-.02em}h1{margin:0;font-size:24px;font-weight:700}.mu{color:var(--mu)}
+select,input,textarea,.btn{font:inherit;color:var(--tx);background:var(--gl);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;outline:0;transition:.2s}
+select option{color:#111}
+select:hover,input:focus,textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(255,107,53,.25)}
+.btn{cursor:pointer;font-weight:600}.btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.3)}.btn:active{transform:scale(.96)}
+.pri{background:linear-gradient(90deg,var(--ac),var(--ac2));border:0;color:#1b1206}.dg{background:var(--er);border:0;color:#fff}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:14px}
+.tilt{padding:16px;transition:transform .15s,box-shadow .3s;transform-style:preserve-3d;will-change:transform}.tilt:hover{box-shadow:0 20px 50px rgba(255,107,53,.28)}
+.kv{font-size:30px;font-weight:800;transform:translateZ(30px)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:140px}.bars i{flex:1;border-radius:8px 8px 0 0;background:linear-gradient(var(--ac2),var(--ac));animation:gr .9s both;transform-origin:bottom}
+@keyframes gr{from{transform:scaleY(0)}}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--bd)}th{color:var(--mu);font-size:12px;text-transform:uppercase}tbody tr{transition:.2s}tbody tr:hover{background:var(--gl);transform:scale(1.005)}
+.tag{padding:2px 10px;border-radius:99px;font-size:12px;background:rgba(255,176,32,.22)}.ok{background:rgba(52,211,153,.25)}.wr{background:rgba(251,191,36,.25)}.er{background:rgba(248,113,113,.25)}
+.pg{display:flex;gap:6px;align-items:center;justify-content:flex-end;padding:12px;flex-wrap:wrap}.pg .btn{padding:5px 11px}.pg .on{background:var(--ac);color:#1b1206;border:0}
+.fl{display:flex;gap:8px;padding:12px;flex-wrap:wrap}
+#ld{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(5,6,15,.55);backdrop-filter:blur(6px)}#ld.on{display:grid}
+.cube{width:46px;height:46px;position:relative;transform-style:preserve-3d;animation:cb 1.2s linear infinite}.cube b{position:absolute;inset:0;border:2px solid var(--ac2);background:rgba(255,107,53,.35)}
+.cube b:nth-child(1){transform:translateZ(23px)}.cube b:nth-child(2){transform:rotateY(90deg) translateZ(23px)}.cube b:nth-child(3){transform:rotateY(180deg) translateZ(23px)}.cube b:nth-child(4){transform:rotateY(-90deg) translateZ(23px)}
+@keyframes cb{to{transform:rotateX(360deg) rotateY(360deg)}}
+#ts{position:fixed;right:16px;top:calc(16px + env(safe-area-inset-top,0px));z-index:70;display:flex;flex-direction:column;gap:8px}
+.to{padding:12px 16px;min-width:220px;animation:in .35s both;border-left:4px solid var(--ok)}.to.er{border-color:var(--er)}.to.wr{border-color:var(--wr)}
+@keyframes in{from{opacity:0;transform:translateX(60px) rotateY(40deg)}}
+#cf{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(5,6,15,.6);backdrop-filter:blur(5px)}#cf.on{display:grid}#cf .glass{padding:24px;max-width:380px;animation:in .3s both;background:var(--bg)}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--bd);position:relative;cursor:pointer;display:inline-block;transition:.25s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.25s}.sw.on{background:var(--ac)}.sw.on::after{left:21px}
+.st button{background:none;border:0;font-size:22px;cursor:pointer;color:var(--mu);transition:.15s}.st button.on{color:var(--wr)}.st button:hover{transform:scale(1.3) rotate(15deg)}
+.drop{border:2px dashed var(--ac);padding:40px;text-align:center;cursor:pointer;transition:.3s}.drop:hover{background:rgba(255,107,53,.12);transform:scale(1.01)}
+.pb{height:8px;border-radius:9px;background:var(--bd);overflow:hidden;margin-top:12px}.pb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:width .2s}
+.pv{animation:pv .45s both}@keyframes pv{from{opacity:0;transform:translateY(16px) perspective(600px) rotateX(6deg)}}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.mb{margin-bottom:14px}
+#lgn{position:fixed;inset:0;z-index:45;display:none;overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 16px;background:radial-gradient(600px 420px at 12% 8%,rgba(255,107,53,.35),transparent),radial-gradient(520px 420px at 92% 92%,rgba(20,184,166,.3),transparent),var(--bg)}#lgn.on{display:block}
+.lw{min-height:100%;max-width:1060px;margin:0 auto;display:grid;grid-template-columns:1.1fr .9fr;gap:32px;align-items:center}
+.lb h2{font-size:clamp(32px,4.6vw,52px);line-height:1.06;margin:18px 0 14px;font-weight:700}.lb h2 em{font-style:normal;background:linear-gradient(90deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.fc{display:flex;gap:12px;margin-top:28px;flex-wrap:wrap;perspective:900px}.fc .glass{padding:14px 18px;min-width:132px;animation:bob 5s ease-in-out infinite}.fc .glass:nth-child(2){animation-delay:-1.6s}.fc .glass:nth-child(3){animation-delay:-3.2s}@keyframes bob{50%{transform:translateY(-10px) rotateX(8deg) rotateY(-8deg)}}
+.lf{padding:30px}.fd{margin-bottom:14px}.fd label{display:block;font-size:12px;font-weight:600;color:var(--mu);margin-bottom:6px}.fd input{width:100%;padding:11px 14px}.fd.bad input{border-color:var(--er)}.em{color:var(--er);font-size:12px;margin-top:4px}
+.ch{display:flex;gap:6px;margin-bottom:16px}.ch button{flex:1;padding:7px 4px;font-size:12px}.ch .on{background:linear-gradient(90deg,var(--ac),var(--ac2));color:#1b1206;border:0}
+.pw{position:relative}.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;color:var(--mu);font-size:16px}
+.otp{display:flex;gap:8px;margin:18px 0 6px}.otp input{width:100%;min-width:0;text-align:center;font-size:22px;font-weight:700;padding:12px 0}
+.shk{animation:shk .35s}@keyframes shk{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media(max-width:820px){.lw{grid-template-columns:1fr}.lb{display:none}}
+@media(max-width:800px){aside{display:none}.mnav{display:block!important}}.mnav{display:none}
+</style></head><body>
+<div class="orb o1"></div><div class="orb o2"></div>
+<div id="ld"><div class="cube"><b></b><b></b><b></b><b></b></div></div><div id="ts"></div>
+<div id="cf"><div class="glass"><h3 id="ct" style="margin-top:0"></h3><p id="cm" class="mu"></p><div class="row" style="justify-content:flex-end"><button class="btn" id="cn">Cancel</button><button class="btn pri" id="cy">Confirm</button></div></div></div>
+<div id="lgn" class="on"><div class="lw"><div class="lb"><span class="tag">Internal HR &amp; PMO Operations</span><h2>Messy work,<br><em>sorted by Friday.</em></h2><p class="mu" style="max-width:440px;font-size:16px">Scrum, HRMS aur EOD ek jagah. Sirf exceptions review karo, baaki Fryday sambhal lega.</p><div class="fc"><div class="glass"><div class="mu">Daily review</div><b style="font-size:22px">10–15 min</b></div><div class="glass"><div class="mu">Auto-approved</div><b style="font-size:22px">184</b></div><div class="glass"><div class="mu">Exceptions</div><b style="font-size:22px">23</b></div></div></div>
+<div class="lf glass"><div class="logo" id="lgl" style="margin-bottom:22px"></div>
+<div id="s1"><h2 style="margin:0 0 4px;font-size:26px">Welcome back</h2><p class="mu" style="margin:0 0 16px">Sign in karo. Demo role chuno:</p><div class="ch" id="ch"><button class="btn on" data-r="sa">Super Admin</button><button class="btn" data-r="pm">PM</button><button class="btn" data-r="hr">HR</button></div>
+<div class="fd" id="f1"><label>Work email</label><input id="em" type="email" autocomplete="username" value="admin@fryday.app"><div class="em"></div></div>
+<div class="fd" id="f2"><label>Password</label><div class="pw"><input id="pw" type="password" autocomplete="current-password" value="Fryday@123"><button type="button" id="eye" aria-label="Show password">👁</button></div><div class="em"></div></div>
+<div class="row mb" style="justify-content:space-between"><label class="row" style="gap:6px"><input type="checkbox" checked style="width:auto;padding:0"> Remember me</label><button type="button" id="fg" class="mu" style="border:0;background:none;cursor:pointer;font:inherit">Forgot password?</button></div>
+<button class="btn pri" id="si" style="width:100%;padding:12px">Sign in</button></div>
+<div id="s2" style="display:none"><h2 style="margin:0 0 4px;font-size:26px">Two-step verification</h2><p class="mu" style="margin:0">6-digit code daalo (demo: koi bhi 6 digits).</p><div class="otp" id="otp"></div><div class="em" id="oe" style="margin-bottom:12px"></div><button class="btn pri" id="vf" style="width:100%;padding:12px">Verify &amp; continue</button><button class="btn" id="bk2" style="width:100%;margin-top:8px">← Back</button></div></div></div></div>
+<div class="app"><aside class="glass" id="sb"></aside><main><div class="top glass"><div><h1 id="pt"></h1><div class="mu" id="ps">Messy work, sorted by Friday.</div></div><div class="row"><select class="mnav" id="mn"></select><select id="rl" title="Switch role (demo)"><option value="sa">Super Admin</option><option value="pm">Project Manager</option><option value="hr">HR</option></select><button class="btn" id="th" title="Theme">◐</button><button class="btn" id="lo" title="Sign out">⎋ Sign out</button></div></div><div id="v"></div></main></div>
+<script>
+const $=s=>document.querySelector(s),E=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+function loader(ms=550){$('#ld').classList.add('on');return new Promise(r=>setTimeout(()=>{$('#ld').classList.remove('on');r()},ms))}
+function toast(m,t=''){const e=E('div','to glass '+t,m);$('#ts').append(e);setTimeout(()=>{e.style.opacity=0;e.style.transition='.4s';setTimeout(()=>e.remove(),400)},3000)}
+function confirmBox(t,m,ok,danger){$('#ct').textContent=t;$('#cm').textContent=m;const y=$('#cy');y.className='btn '+(danger?'dg':'pri');$('#cf').classList.add('on');const c=()=>$('#cf').classList.remove('on');$('#cn').onclick=c;y.onclick=()=>{c();ok()}}
+function tilt(root){root.querySelectorAll('.tilt').forEach(e=>{e.onmousemove=ev=>{const r=e.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width-.5,y=(ev.clientY-r.top)/r.height-.5;e.style.transform=`perspective(700px) rotateY(${x*14}deg) rotateX(${-y*14}deg) translateZ(8px)`};e.onmouseleave=()=>e.style.transform=''})}
+function pager(total,pg,size,cb){const n=Math.max(1,Math.ceil(total/size)),d=E('div','pg');d.append(E('span','mu',`${total?(pg-1)*size+1:0}–${Math.min(total,pg*size)} of ${total}`));const sz=E('select','',[5,10,20].map(x=>`<option ${x==size?'selected':''}>${x}</option>`).join(''));sz.onchange=()=>cb(1,+sz.value);d.append(sz);const b=(l,p,on)=>{const x=E('button','btn'+(on?' on':''),l);x.disabled=p<1||p>n;x.onclick=()=>cb(p,size);d.append(x)};b('‹',pg-1);for(let i=1;i<=n;i++)if(i==1||i==n||Math.abs(i-pg)<2)b(i,i,i==pg);b('›',pg+1);return d}
+const N=['Aarav Mehta','Diya Sharma','Rohan Gupta','Isha Verma','Kabir Singh','Meera Nair','Vikram Rao','Anaya Jain','Arjun Patel','Sana Khan','Neha Iyer','Yash Dubey'],P=['Atlas','Nimbus','Orbit','Helix'];
+const QS=['Missing EOD','Late EOD','Delayed Task','New Blocker','Unmatched Entry','Allocation Issue','HRMS Discrepancy','Escalation','Scrum vs EOD'];
+const EX=Array.from({length:47},(_,i)=>({id:'EX-'+(1000+i),emp:N[i%12],proj:P[i%4],type:QS[i%9],sev:['High','Med','Low'][i%3],st:i%5?'Open':'Resolved'}));
+const EM=Array.from({length:38},(_,i)=>({code:'FR-'+(200+i),name:N[i%12]+(i>11?' '+(i%7):''),proj:P[i%4],role:['Engineer','QA','Designer','Analyst'][i%4],alloc:[100,80,120,0,100][i%5]+'%',st:i%6?'Active':'Inactive'}));
+const RP=['Individual Monthly (PDF)','Team Monthly (Excel)','HR Monthly (PDF)','PMO Monthly (PDF)','Management Summary','Daily Exceptions (CSV)','Attendance (Excel)'].map((r,i)=>({id:'RP-'+i,name:r,month:['Nov','Oct','Sep'][i%3]+' 2026',proj:P[i%4],st:i%3?'Ready':'Scheduled'}));
+const TB={cockpit:{c:['id','emp','proj','type','sev','st'],r:EX,f:['proj','type','sev','st'],act:'Resolve'},emp:{c:['code','name','proj','role','alloc','st'],r:EM,f:['proj','role','st'],act:'Edit'},rep:{c:['name','month','proj','st'],r:RP,f:['month','proj','st'],act:'Download'}};
+const RL={sa:{n:'Super Admin',nav:[['d','Dashboard','🏠'],['cockpit','Daily Cockpit','🚨'],['emp','Employees','👥'],['up','Scrum & EOD Upload','📄'],['hrms','HRMS Upload','🗂️'],['ev','Evaluations','⭐'],['so','Monthly Sign-Off','✅'],['rep','Reports','📊'],['cfg','Config Center','⚙️'],['bk','Backup & Restore','💾']]},
+pm:{n:'Project Manager',nav:[['d','Dashboard','🏠'],['cockpit','Delivery Cockpit','🚨'],['up','Scrum & EOD Upload','📄'],['ev','PMO Evaluation','⭐'],['so','PM Sign-Off','✅'],['rep','Project Reports','📊'],['cfg','Config Center','⚙️']]},
+hr:{n:'HR',nav:[['d','Dashboard','🏠'],['cockpit','Attendance Cockpit','🚨'],['emp','Employee Directory','👥'],['hrms','HRMS Upload','🗂️'],['ev','HR Evaluation','⭐'],['so','HR Sign-Off','✅'],['rep','HR Reports','📊']]}};
+const KP={sa:[['Org Clean %',92,'%'],['Auto-Approved',184,''],['Open Exceptions',23,''],['Pending Sign-Offs',3,'']],pm:[['My Projects',4,''],['Missing EODs',6,''],['Delayed Tasks',9,''],['Blockers',3,'']],hr:[['Present Today',41,''],['Late Check-ins',5,''],['On Leave',4,''],['HRMS Mismatches',2,'']]};
+let S={r:'sa',p:'d',f:{},pg:1,sz:5,q:''};
+function nav(){const sb=$('#sb');sb.innerHTML='<div class="logo">'+LOGO(34)+WM+'</div>';const m=$('#mn');m.innerHTML='';RL[S.r].nav.forEach(([id,l,ic])=>{const b=E('button','nv'+(S.p==id?' on':''),`<span>${ic}</span>${l}`);b.onclick=()=>go(id);sb.append(b);m.append(new Option(ic+' '+l,id,0,S.p==id))});sb.append(E('div','mu','<div style="margin-top:auto;padding:8px;font-size:12px">Role: '+RL[S.r].n+'</div>'));sb.lastChild.style.marginTop='auto'}
+$('#mn').onchange=e=>go(e.target.value);
+async function go(p){S.p=p;S.pg=1;S.f={};S.q='';nav();await loader();draw()}
+$('#rl').onchange=async e=>{S.r=e.target.value;S.p='d';nav();await loader();draw();toast('Switched to '+RL[S.r].n)};
+$('#th').onclick=()=>{const d=document.documentElement;d.dataset.theme=d.dataset.theme=='light'?'dark':'light'};
+function draw(){const it=RL[S.r].nav.find(n=>n[0]==S.p),v=$('#v');$('#pt').textContent=it[1];v.innerHTML='';const w=E('div','pv');v.append(w);({d:dash,cockpit:()=>tbl(w,'cockpit'),emp:()=>tbl(w,'emp'),rep:()=>tbl(w,'rep'),up:()=>upl(w,'Scrum PDF / Excel / Bulk EOD'),hrms:()=>upl(w,'HRMS Excel / CSV'),ev:ev,so:so,cfg:cfg,bk:bk}[S.p]||dash)(w);tilt(w)}
+function dash(w){const g=E('div','grid');KP[S.r].forEach(([l,v,u])=>{const c=E('div','glass tilt',`<div class="mu">${l}</div><div class="kv" data-v="${v}">0</div>`);g.append(c)});w.append(g);
+g.querySelectorAll('.kv').forEach(e=>{let n=0,t=+e.dataset.v,i=setInterval(()=>{n+=Math.ceil(t/25);if(n>=t){n=t;clearInterval(i)}e.textContent=n},30)});
+const a=E('div','grid');a.style.gridTemplateColumns='repeat(auto-fit,minmax(300px,1fr))';a.append(E('div','glass tilt','<b>Weekly Compliance</b><div class="bars mb" style="margin-top:14px">'+[60,75,55,88,92,70,95].map((h,i)=>`<i style="height:${h}%;animation-delay:${i*.08}s"></i>`).join('')+'</div><div class="mu">Mon → Sun · Scrum + EOD</div>'));
+const q=E('div','glass tilt','<b>9 Exception Queues</b>');QS.forEach((x,i)=>q.append(E('div','row','<span style="flex:1;padding:5px 0">'+x+'</span><span class="tag '+(i%3?'wr':'er')+'">'+(i*2+1)+'</span>')));a.append(q);w.append(a);
+const f=E('div','glass tilt','<b>Live Activity</b>');['Auto-approved 12 clean records (rule: on-time + EOD)','Morning digest sent to HR & PMs','Smart Assist drafted 3 remarks · DRAFT','Nightly backup verified (SHA-256)'].forEach(x=>f.append(E('div','mu','• '+x)));w.append(f)}
+function tbl(w,k){const T=TB[k],c=E('div','glass');const fl=E('div','fl');const s=E('input','','');s.placeholder='Search…';s.value=S.q;s.oninput=()=>{S.q=s.value;S.pg=1;body()};fl.append(s);
+T.f.forEach(f=>{const o=[...new Set(T.r.map(r=>r[f]))],sel=E('select','','<option value="">All '+f+'</option>'+o.map(x=>`<option>${x}</option>`).join(''));sel.value=S.f[f]||'';sel.onchange=()=>{S.f[f]=sel.value;S.pg=1;body()};fl.append(sel)});
+const rs=E('button','btn','Reset');rs.onclick=()=>{S.f={};S.q='';S.pg=1;draw()};fl.append(rs);c.append(fl);const tw=E('div','tw'),pg=E('div');c.append(tw,pg);w.append(c);
+function body(){let r=T.r.filter(x=>Object.entries(S.f).every(([a,b])=>!b||x[a]==b)&&(!S.q||JSON.stringify(x).toLowerCase().includes(S.q.toLowerCase())));const tot=r.length;r=r.slice((S.pg-1)*S.sz,S.pg*S.sz);
+tw.innerHTML='<table><thead><tr>'+T.c.map(x=>`<th>${x}</th>`).join('')+'<th>Action</th></tr></thead><tbody>'+(r.length?r.map((x,i)=>'<tr>'+T.c.map(h=>{const v=x[h],cl=['Open','High','Inactive','Scheduled'].includes(v)?'er':['Med','120%','0%'].includes(v)?'wr':['Resolved','Active','Ready','Low'].includes(v)?'ok':'';return `<td>${cl?`<span class="tag ${cl}">${v}</span>`:v}</td>`}).join('')+`<td><button class="btn" data-i="${i}">${T.act}</button></td></tr>`).join(''):'<tr><td colspan=9 class="mu" style="text-align:center;padding:30px">No records found</td></tr>')+'</tbody></table>';
+tw.querySelectorAll('button').forEach(b=>b.onclick=()=>{const x=r[b.dataset.i];confirmBox(T.act+' record?',`This will ${T.act.toLowerCase()} ${x.id||x.code||x.name} and write an audit log entry.`,async()=>{await loader(400);toast(T.act+' done: '+(x.id||x.code||x.name))},T.act=='Resolve'?0:0)});
+pg.innerHTML='';pg.append(pager(tot,S.pg,S.sz,(p,z)=>{S.pg=p;S.sz=z;body()}))}body()}
+function upl(w,t){const d=E('div','glass drop tilt',`<div style="font-size:40px">☁️</div><b>Drop ${t} here</b><div class="mu">or click to browse · magic-byte validated</div><div class="pb"><i></i></div>`);d.onclick=()=>{const b=d.querySelector('i');let n=0;const i=setInterval(()=>{n+=8;b.style.width=n+'%';if(n>=100){clearInterval(i);toast('Parsed 24 rows · 3 low-confidence sent to review','wr')}},120)};w.append(d)}
+function ev(w){const pm=S.r!='hr',ps=pm?['Daily Scrum Management','Scrum EOD Submission','Adhoc Management','Task Switching Management','Resource Allocation','Delivery Time Response','Quality of Work','Overall Work Performance']:['Authority','Punctuality','Responsiveness','Leave Management','People Conflict Management','Workplace Behaviour'];
+const c=E('div','glass tilt');c.append(E('div','row mb','<b style="flex:1">'+(pm?'PMO (8 params)':'HR (6 params)')+' · Aarav Mehta · Nov 2026</b>'+(S.r=='sa'?'<span class="tag">View & Approve</span>':'')));
+ps.forEach(p=>{const r=E('div','row mb',`<span style="flex:1;min-width:180px">${p}</span><span class="st">${[1,2,3,4,5].map(n=>`<button data-n="${n}">★</button>`).join('')}</span>`);const st=r.querySelectorAll('button');st.forEach(b=>b.onclick=()=>st.forEach(x=>x.classList.toggle('on',+x.dataset.n<=+b.dataset.n)));c.append(r)});
+const ta=E('textarea','','');ta.rows=3;ta.style.width='100%';ta.placeholder='Reviewer remarks…';const r=E('div','row');const dr=E('button','btn','✨ Smart Assist Draft');dr.onclick=async()=>{await loader(700);ta.value='[DRAFT] EOD compliance 96%, 1 late day (cited: HRMS-2231). Please verify & edit.';toast('Draft ready – human review required','wr')};
+const sv=E('button','btn pri','Save & Approve');sv.onclick=()=>confirmBox('Approve evaluation?','Scores are human-decided and will be locked for sign-off.',()=>toast('Evaluation approved'));r.append(dr,sv);c.append(ta,E('div','mb'),r);w.append(c)}
+function so(w){const g=E('div','grid');[['HR Sign-Off','hr'],['PM Sign-Off','pm'],['Final Sign-Off','sa']].forEach(([l,k],i)=>{const can=S.r==k||S.r=='sa',c=E('div','glass tilt',`<b>${l}</b><div class="mu mb">${i<2?'Nov 2026 rollup':'Locks month as finalized'}</div><span class="tag ${i?'wr':'ok'}">${i?'Pending':'Signed'}</span><div class="mb"></div>`);const b=E('button','btn pri',can?'Sign off':'No access');b.disabled=!can||!i;b.onclick=()=>confirmBox(l+'?','This action is audit-logged.',()=>toast(l+' recorded'));c.append(b);g.append(c)});w.append(g)}
+function cfg(w){const T=['Organization','Users & Scope','Scoring','Attendance Rules','Auto-Approval','Data Sources','Schedules','Notifications','Smart Assist','MCP','Data & Backup','Security','Branding'],c=E('div','glass');const tb=E('div','fl'),bd=E('div','');bd.style.padding='16px';c.append(tb,bd);
+const show=i=>{[...tb.children].forEach((b,j)=>b.classList.toggle('pri',i==j));bd.innerHTML=`<h3 style="margin-top:0">${T[i]}</h3>`+['Enable rule A','Enable rule B','Notify on change'].map(x=>`<div class="row mb"><span style="flex:1">${x}</span><span class="sw on"></span></div>`).join('')+(S.r=='hr'?'<div class="mu">View only for HR</div>':'<button class="btn pri" id="sv">Save changes</button>');bd.querySelectorAll('.sw').forEach(s=>s.onclick=()=>s.classList.toggle('on'));const sv=bd.querySelector('#sv');if(sv)sv.onclick=()=>confirmBox('Save config?','Old → new diff will be logged in audit logs.',()=>toast('Config saved'))};
+T.forEach((t,i)=>{const b=E('button','btn',t);b.onclick=()=>show(i);tb.append(b)});show(0);w.append(c)}
+function bk(w){const c=E('div','glass tilt','<b>Database Backup & Restore</b><p class="mu">Last backup: today 02:00 · SHA-256 verified</p>');const r=E('div','row'),a=E('button','btn pri','Backup now'),b=E('button','btn dg','Restore…');a.onclick=async()=>{await loader(900);toast('Backup created & verified')};b.onclick=()=>confirmBox('Restore database?','Atomic restore will replace current data. This cannot be undone.',()=>toast('Restore started','wr'),1);r.append(a,b);c.append(r);w.append(c)}
+const WM='<span class="wm">fryday<i>.</i></span>';let gi=0;
+const LOGO=s=>{const g='g'+gi++;return `<svg width="${s}" height="${s}" viewBox="0 0 40 40" aria-label="Fryday"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b35"/><stop offset="1" stop-color="#ffb020"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#${g})"/><path d="M13 10.5h15v5H18.5v4H26v5h-7.5v6H13z" fill="#1b1206"/><circle cx="29.5" cy="29.5" r="3.4" fill="#1b1206"/></svg>`};
+const RM={sa:'admin@fryday.app',pm:'pm@fryday.app',hr:'hr@fryday.app'};let LR='sa';
+$('#lgl').innerHTML=LOGO(40)+WM;
+$('#ch').querySelectorAll('button').forEach(b=>b.onclick=()=>{LR=b.dataset.r;$('#ch').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));$('#em').value=RM[LR]});
+$('#eye').onclick=()=>{const p=$('#pw');p.type=p.type=='password'?'text':'password'};
+const bad=(id,m)=>{const f=$(id);f.classList.add('bad');f.querySelector('.em').textContent=m;f.classList.remove('shk');void f.offsetWidth;f.classList.add('shk')};
+const ok1=id=>{$(id).classList.remove('bad');$(id).querySelector('.em').textContent=''};
+$('#si').onclick=async()=>{ok1('#f1');ok1('#f2');let v=1;if(!/^\S+@\S+\.\S+$/.test($('#em').value)){bad('#f1','Valid work email daalo');v=0}if($('#pw').value.length<6){bad('#f2','Password kam se kam 6 characters ka ho');v=0}if(!v)return;await loader(700);$('#s1').style.display='none';$('#s2').style.display='block';$('#otp input').focus()};
+$('#pw').onkeydown=e=>{if(e.key=='Enter')$('#si').click()};
+const O=$('#otp');for(let i=0;i<6;i++){const x=E('input');x.maxLength=1;x.inputMode='numeric';x.oninput=()=>{x.value=x.value.replace(/\D/g,'');if(x.value&&x.nextSibling)x.nextSibling.focus()};x.onkeydown=e=>{if(e.key=='Backspace'&&!x.value&&x.previousSibling)x.previousSibling.focus()};O.append(x)}
+$('#bk2').onclick=()=>{$('#s2').style.display='none';$('#s1').style.display='block'};
+$('#vf').onclick=async()=>{const c=[...O.children].map(x=>x.value).join('');if(c.length<6){$('#oe').textContent='6 digit code poora daalo';O.classList.remove('shk');void O.offsetWidth;O.classList.add('shk');return}$('#oe').textContent='';await loader(800);$('#lgn').classList.remove('on');S.r=LR;$('#rl').value=LR;S.p='d';nav();draw();toast('Welcome to Fryday · '+RL[LR].n)};
+$('#fg').onclick=()=>toast('Reset link email par bhej diya (demo)','wr');
+$('#lo').onclick=()=>confirmBox('Sign out?','Aap login screen par wapas jaoge.',()=>{$('#lgn').classList.add('on');$('#s1').style.display='block';$('#s2').style.display='none';[...O.children].forEach(x=>x.value='')});
+nav();draw();
+</script></body></html>

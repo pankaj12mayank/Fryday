@@ -1,0 +1,297 @@
+import { apiDownload, apiFetch } from "../api.js";
+import {
+  countUp,
+  currentMonthIso,
+  emptyState,
+  esc,
+  isHR,
+  isPM,
+  isSuperAdmin,
+  pager,
+  scoreBadge,
+  skeletonHtml,
+  statusBadge,
+  tilt,
+  todayIso,
+  toast,
+  withLoader,
+} from "../core.js";
+
+export async function renderReportsView(container, { user }) {
+  let reportType = "monthly";
+  let targetDate = todayIso();
+  let periodMonth = currentMonthIso();
+  let department = "";
+  let employeeId = "";
+  let departments = [];
+  let employees = [];
+  let preview = null;
+  let dossier = null;
+  let isLoading = false;
+  let page = 1;
+  let pageSize = 10;
+
+  const allowSA = isSuperAdmin(user);
+  const allowPM = allowSA || isPM(user);
+  const allowHR = allowSA || isHR(user);
+  const allowAny = allowSA || allowPM || allowHR;
+
+  function getAllowedReportOptions() {
+    const all = [
+      { value: "monthly", label: "Complete Monthly Team Report", allow: allowAny },
+      { value: "hr_monthly", label: "HR Monthly Report", allow: allowHR },
+      { value: "pmo_monthly", label: "PMO Monthly Report", allow: allowPM },
+      { value: "management_summary", label: "Executive Summary PDF", allow: allowSA },
+      { value: "employee_dossier", label: "Individual Employee Monthly Report", allow: allowAny },
+      { value: "daily", label: "Daily Performance & Discrepancies", allow: allowAny },
+      { value: "attendance", label: "HRMS Attendance Log", allow: allowHR },
+      { value: "tasks", label: "Task & Delivery Report", allow: allowPM },
+    ];
+    return all.filter((o) => o.allow);
+  }
+
+  async function init() {
+    const allowed = getAllowedReportOptions();
+    if (allowed.length && !allowed.some((o) => o.value === reportType)) {
+      reportType = allowed[0].value;
+    }
+    try {
+      [departments, employees] = await Promise.all([
+        apiFetch("/api/employees/departments"),
+        apiFetch("/api/employees"),
+      ]);
+      await loadPreview();
+    } catch (err) {
+      toast(err.message, "er");
+    }
+  }
+
+  function buildQuery(extra = {}) {
+    const p = new URLSearchParams({ report_type: reportType, ...extra });
+    if (reportType === "daily") p.set("target_date", targetDate);
+    if (["monthly", "hr_monthly", "pmo_monthly", "management_summary", "attendance"].includes(reportType)) {
+      p.set("period_month", periodMonth);
+    }
+    if (department) p.set("department", department);
+    if (employeeId && reportType !== "employee_dossier") {
+      p.set("employee_id", employeeId);
+    }
+    return p.toString();
+  }
+
+  async function loadPreview() {
+    isLoading = true;
+    page = 1;
+    render();
+    try {
+      if (reportType === "employee_dossier") {
+        preview = null;
+        if (!employeeId && employees.length) {
+          employeeId = String(employees[0].id);
+        }
+        if (employeeId) {
+          dossier = await apiFetch(
+            `/api/reports/dossier?employee_id=${encodeURIComponent(employeeId)}&period_month=${encodeURIComponent(periodMonth)}`
+          );
+        } else {
+          dossier = null;
+        }
+      } else {
+        dossier = null;
+        preview = await apiFetch(`/api/reports/preview?${buildQuery()}`);
+      }
+    } catch (err) {
+      toast(err.message, "er");
+    } finally {
+      isLoading = false;
+      render();
+    }
+  }
+
+  function renderDossierPreview() {
+    if (!dossier) {
+      return emptyState("Select an employee and reporting month to preview their Individual Monthly Performance Report.");
+    }
+    const emp = dossier.employee_details;
+    const md = dossier.measured_data;
+    const ro = dossier.reviewer_observations;
+    const att = md.attendance_summary;
+    const fin = ro.final_approved_performance_rating;
+
+    return `
+      <div class="ev-box mb">
+        <strong>${esc(emp.full_name)} (${esc(emp.employee_code)})</strong> &bull; ${esc(emp.department)} &bull; ${esc(emp.designation)} &bull; Month: <strong>${esc(dossier.reporting_month)}</strong>
+      </div>
+
+      <div class="grid-2">
+        <div class="ev-box">
+          <h4 style="margin:0 0 8px;">Measured Data (Objective System Evidence)</h4>
+          <div><strong>Attendance:</strong> Working ${att.working_days}d | Present ${att.present_days}d | WFH ${att.wfh_days}d | Late ${att.late_days}d (${att.total_late_minutes}m) | Absent ${att.absent_days}d</div>
+          <div><strong>Leaves:</strong> ${md.leave_summary.leave_days} day(s) (${md.leave_summary.records.length} record(s))</div>
+          <div><strong>Scrum Record:</strong> ${md.scrum_submission_record.total_entries} entries (${md.scrum_submission_record.compliance_pct}%)</div>
+          <div><strong>EOD Record:</strong> ${md.eod_submission_record.total_submissions} submissions (${md.eod_submission_record.compliance_pct}%, ${md.eod_submission_record.total_hours_logged}h)</div>
+          <div><strong>Tasks:</strong> ${md.task_completion_summary.completed_count}/${md.task_completion_summary.assigned_count} completed (${md.task_completion_summary.on_time_pct}% on-time) | Delayed: ${md.delayed_tasks.length}</div>
+          <div><strong>Quality / Rework:</strong> ${md.quality_and_rework_observations.rework_count} rework | Blockers: ${md.blocker_management.resolved_blockers}/${md.blocker_management.total_blockers} resolved</div>
+        </div>
+
+        <div class="ev-box pm-b">
+          <h4 style="margin:0 0 8px;">Reviewer Observations &amp; Final Approved Rating</h4>
+          <div><strong>HR Score:</strong> ${scoreBadge(ro.hr_performance.final_score)} (${statusBadge(ro.hr_performance.approval_status)}) &bull; Reviewer: ${esc(ro.hr_performance.reviewer)}</div>
+          <div><span class="mu" style="font-size:12px">HR Remarks: ${esc(ro.hr_performance.remarks)}</span></div>
+          <div style="margin-top:6px;"><strong>PMO Score:</strong> ${scoreBadge(ro.pmo_performance.final_score)} (${statusBadge(ro.pmo_performance.approval_status)}) &bull; Reviewer: ${esc(ro.pmo_performance.reviewer)}</div>
+          <div><span class="mu" style="font-size:12px">PMO Remarks: ${esc(ro.pmo_performance.remarks)}</span></div>
+          <div style="margin-top:8px;"><strong>Final Rating:</strong> <strong>${fin.overall_score}</strong> &bull; ${statusBadge(fin.performance_band)} ${statusBadge(fin.approval_status)}</div>
+          <div style="margin-top:6px;"><strong>Strengths:</strong> <span style="font-size:12.5px">${esc(ro.strengths.join("; ") || "-")}</span></div>
+          <div><strong>Improvement Areas:</strong> <span style="font-size:12.5px">${esc(ro.improvement_areas.join("; ") || "-")}</span></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    const isDossier = reportType === "employee_dossier";
+    const isMgmtPdf = reportType === "management_summary";
+    const allowedOptions = getAllowedReportOptions();
+
+    const allRows = preview?.rows || [];
+    const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
+    if (page > totalPages) page = totalPages;
+    const slice = allRows.slice((page - 1) * pageSize, page * pageSize);
+
+    container.innerHTML = `
+      <div class="glass card-pad mb">
+        <div class="card-hd">
+          <h3>Performance Reports &amp; Multi-Format Export</h3>
+          <span class="tag ne">Fryday Branded Exports</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Report Type</label>
+            <select id="rp-type">
+              ${allowedOptions
+                .map((o) => `<option value="${esc(o.value)}" ${reportType === o.value ? "selected" : ""}>${esc(o.label)}</option>`)
+                .join("")}
+            </select>
+          </div>
+          ${
+            reportType === "daily"
+              ? `<div class="form-group"><label>Date</label><input id="rp-date" type="date" value="${esc(targetDate)}" /></div>`
+              : reportType !== "tasks"
+              ? `<div class="form-group"><label>Month</label><input id="rp-month" type="month" value="${esc(periodMonth)}" /></div>`
+              : ""
+          }
+          ${
+            !isDossier
+              ? `<div class="form-group">
+                  <label>Department</label>
+                  <select id="rp-dept">
+                    <option value="">All Departments</option>
+                    ${departments.map((d) => `<option value="${esc(d)}" ${d === department ? "selected" : ""}>${esc(d)}</option>`).join("")}
+                  </select>
+                </div>`
+              : ""
+          }
+          <div class="form-group">
+            <label>Employee</label>
+            <select id="rp-emp">
+              ${isDossier ? "" : `<option value="">All Employees</option>`}
+              ${employees.map((e) => `<option value="${e.id}" ${String(e.id) === String(employeeId) ? "selected" : ""}>${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px;">
+          <button type="button" class="btn pri" id="rp-preview-btn" ${isLoading ? "disabled" : ""}>Preview Report</button>
+          ${!isMgmtPdf ? `<button type="button" class="btn" id="rp-xlsx-btn" ${isLoading ? "disabled" : ""}>Export Excel (.xlsx)</button>` : ""}
+          ${!isDossier && !isMgmtPdf ? `<button type="button" class="btn" id="rp-csv-btn" ${isLoading ? "disabled" : ""}>Export CSV (.csv)</button>` : ""}
+          <button type="button" class="btn" id="rp-pdf-btn" ${isLoading ? "disabled" : ""}>Export PDF (.pdf)</button>
+        </div>
+      </div>
+
+      <div class="glass card-pad">
+        <div class="card-hd">
+          <h3>${esc(isDossier ? "Individual Employee Monthly Report (Measured vs Reviewer Observations)" : preview?.title || "Report Preview")}</h3>
+          ${!isDossier ? `<span class="tag">${preview?.total_rows ?? 0} rows</span>` : ""}
+        </div>
+        <div class="tw">
+          ${
+            isLoading
+              ? skeletonHtml(4)
+              : isDossier
+              ? renderDossierPreview()
+              : preview && slice.length
+              ? `<table>
+                  <thead><tr>${preview.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+                  <tbody>
+                    ${slice.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}
+                  </tbody>
+                </table>`
+              : emptyState("No rows match the selected filters.")
+          }
+        </div>
+        <div id="rp-pager"></div>
+      </div>
+    `;
+
+    if (!isLoading && !isDossier && allRows.length) {
+      document.getElementById("rp-pager")?.append(
+        pager(allRows.length, page, pageSize, (nextP, nextSz) => {
+          page = nextP;
+          pageSize = nextSz;
+          render();
+        })
+      );
+    }
+
+    document.getElementById("rp-type").addEventListener("change", (e) => {
+      reportType = e.target.value;
+      if (reportType === "employee_dossier" && !employeeId && employees.length) {
+        employeeId = String(employees[0].id);
+      }
+      loadPreview();
+    });
+    document.getElementById("rp-preview-btn").addEventListener("click", () => {
+      if (document.getElementById("rp-date")) targetDate = document.getElementById("rp-date").value;
+      if (document.getElementById("rp-month")) periodMonth = document.getElementById("rp-month").value;
+      if (document.getElementById("rp-dept")) department = document.getElementById("rp-dept").value;
+      if (document.getElementById("rp-emp")) employeeId = document.getElementById("rp-emp").value;
+      loadPreview();
+    });
+
+    document.getElementById("rp-xlsx-btn")?.addEventListener("click", () => {
+      withLoader(async () => {
+        if (reportType === "employee_dossier") {
+          if (!employeeId) throw new Error("Select an employee first.");
+          await apiDownload(
+            `/api/reports/dossier/export?employee_id=${encodeURIComponent(employeeId)}&period_month=${encodeURIComponent(periodMonth)}&format=xlsx`,
+            `fryday_employee_${periodMonth}.xlsx`
+          );
+        } else {
+          await apiDownload(`/api/reports/export?${buildQuery({ format: "xlsx" })}`, `fryday_${reportType}.xlsx`);
+        }
+      }).catch((e) => toast(e.message, "er"));
+    });
+    document.getElementById("rp-csv-btn")?.addEventListener("click", () => {
+      withLoader(() => apiDownload(`/api/reports/export?${buildQuery({ format: "csv" })}`, `fryday_${reportType}.csv`)).catch((e) =>
+        toast(e.message, "er")
+      );
+    });
+    document.getElementById("rp-pdf-btn")?.addEventListener("click", () => {
+      withLoader(async () => {
+        if (reportType === "employee_dossier") {
+          if (!employeeId) throw new Error("Select an employee first.");
+          await apiDownload(
+            `/api/reports/dossier/export?employee_id=${encodeURIComponent(employeeId)}&period_month=${encodeURIComponent(periodMonth)}&format=pdf`,
+            `fryday_employee_${periodMonth}.pdf`
+          );
+        } else {
+          await apiDownload(`/api/reports/export?${buildQuery({ format: "pdf" })}`, `fryday_${reportType}.pdf`);
+        }
+      }).catch((e) => toast(e.message, "er"));
+    });
+
+    tilt(container);
+    countUp(container);
+  }
+
+  await init();
+}

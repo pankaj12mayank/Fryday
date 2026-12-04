@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fryday</title>
+  <meta name="theme-color" content="#0f1115" />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="alternate icon" href="/static/favicon.ico" />
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <script src="/static/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/static/css/fonts.css" />
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
+  <script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Ambient Floating Blurred Orbs -->
+  <div class="orb orb-1" aria-hidden="true"></div>
+  <div class="orb orb-2" aria-hidden="true"></div>
+
+  <!-- Global 3D Cube Loader Overlay -->
+  <div id="ld" role="status" aria-live="polite" aria-label="Loading">
+    <div class="cube"><b></b><b></b><b></b><b></b></div>
+  </div>
+
+  <!-- Global Toast Stack (Top-Right) -->
+  <div id="ts" aria-live="polite"></div>
+
+  <!-- Global Glass Confirm Dialog -->
+  <div id="cf" role="dialog" aria-modal="true" aria-labelledby="ct">
+    <div class="glass">
+      <h3 id="ct" style="margin-top:0"></h3>
+      <p id="cm" class="mu"></p>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" class="btn" id="cn">Cancel</button>
+        <button type="button" class="btn pri" id="cy">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Split Screen -->
+  <section id="lgn" class="on" aria-label="Sign in">
+    <div class="lw">
+      <div class="lb">
+        <span class="tag">Internal HR &amp; PMO Operations</span>
+        <h2>Messy work,<br><em>sorted by Friday.</em></h2>
+        <p class="mu" style="max-width:440px;font-size:16px">
+          Scrum, HRMS and EOD in one workspace. Review exceptions only; Fryday organizes attendance, delivery, and traceable sign-offs.
+        </p>
+        <div class="fc">
+          <div class="glass">
+            <div class="mu">Daily review</div>
+            <b style="font-size:22px">10–15 min</b>
+          </div>
+          <div class="glass">
+            <div class="mu">HR + PMO</div>
+            <b style="font-size:22px">Separated</b>
+          </div>
+          <div class="glass">
+            <div class="mu">Reports</div>
+            <b style="font-size:22px">PDF / XLSX</b>
+          </div>
+        </div>
+      </div>
+
+      <div class="lf glass">
+        <div class="logo" id="lgl" style="margin-bottom:22px"></div>
+        <div id="s1">
+          <h2 style="margin:0 0 4px;font-size:26px">Welcome back</h2>
+          <p class="mu" style="margin:0 0 16px" id="login-sub">Sign in with your Fryday workspace account.</p>
+          <div class="ch hidden" id="ch">
+            <button type="button" class="btn on" data-r="sa">Super Admin</button>
+            <button type="button" class="btn" data-r="pm">PM</button>
+            <button type="button" class="btn" data-r="hr">HR</button>
+          </div>
+          <form id="login-form" novalidate>
+            <div class="fd" id="f1">
+              <label for="em">Work email</label>
+              <input id="em" type="email" autocomplete="username" placeholder="name@company.com" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f2">
+              <label for="pw">Password</label>
+              <div class="pw">
+                <input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+                <button type="button" id="eye" aria-label="Show password">👁</button>
+              </div>
+              <div class="em"></div>
+            </div>
+            <div id="login-error" class="alert alert-er hidden mb"></div>
+            <div class="row mb" style="justify-content:space-between">
+              <label class="row" style="gap:6px;cursor:pointer">
+                <input type="checkbox" id="rem-me" checked style="width:auto;padding:0" />
+                <span class="mu">Remember email</span>
+              </label>
+              <button type="button" id="fg" class="mu" style="border:0;background:none;cursor:pointer;font:inherit">Need access help?</button>
+            </div>
+            <button type="submit" class="btn pri" id="si" style="width:100%;padding:12px">Sign in</button>
+          </form>
+        </div>
+
+        <div id="s2" style="display:none">
+          <h2 style="margin:0 0 4px;font-size:26px">Two-step verification</h2>
+          <p class="mu" style="margin:0">Enter the 6-digit verification code.</p>
+          <div class="otp" id="otp"></div>
+          <div class="em" id="oe" style="margin-bottom:12px"></div>
+          <button type="button" class="btn pri" id="vf" style="width:100%;padding:12px">Verify &amp; continue</button>
+          <button type="button" class="btn" id="bk2" style="width:100%;margin-top:8px">← Back</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace Shell -->
+  <div class="app hidden" id="app-shell">
+    <aside class="glass sidebar" id="sb" aria-label="Primary navigation"></aside>
+    <main class="main-area">
+      <header class="top glass">
+        <div>
+          <h1 id="pt">Dashboard</h1>
+          <div class="mu" id="ps">Messy work, sorted by Friday.</div>
+        </div>
+        <div class="row">
+          <select class="mnav" id="mn" aria-label="Navigate page"></select>
+          <button type="button" class="btn btn-sm" id="btn-notifications" aria-label="Notifications">
+            🔔 <span id="notif-count">0</span>
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-profile-pw" title="My Security &amp; Password" aria-label="Profile and password">👤</button>
+          <button type="button" class="btn btn-sm" id="th" title="Toggle Dark/Light Theme" aria-label="Toggle theme">◐</button>
+          <button type="button" class="btn btn-sm" id="lo" title="Sign out" aria-label="Sign out">⎋ Sign out</button>
+        </div>
+      </header>
+      <div id="view-container"></div>
+    </main>
+  </div>
+
+  <!-- Reusable Glass Modal -->
+  <div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog glass">
+      <div class="modal-header">
+        <h3 id="modal-title" style="margin:0">Modal</h3>
+        <button type="button" class="btn-icon" id="modal-close" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Reusable Slide-Over Evidence Drawer -->
+  <div id="drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h3 id="drawer-title" style="margin:0">Evidence &amp; Review</h3>
+        <button type="button" class="btn-icon" id="drawer-close" aria-label="Close drawer">&times;</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

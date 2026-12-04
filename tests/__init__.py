@@ -1,0 +1,1 @@
+"""Fryday test suite."""

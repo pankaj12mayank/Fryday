@@ -1,0 +1,101 @@
+name: fryday
+
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ${COMPOSE_PROJECT_NAME:-fryday}-app:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-fryday}:${POSTGRES_PASSWORD:-change-me-postgres}@db:5432/${POSTGRES_DB:-fryday}
+    UPLOAD_DIR: /app/uploads
+    BACKUP_DIR: /app/backups
+    TRUST_PROXY_HEADERS: "true"
+  depends_on:
+    db:
+      condition: service_healthy
+  volumes:
+    - fryday_uploads:/app/uploads
+    - fryday_backups:/app/backups
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fryday}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-fryday}
+    volumes:
+      - fryday_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fryday} -d ${POSTGRES_DB:-fryday}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    ports:
+      - "${DB_BIND_PORT:-127.0.0.1:5434}:5432"
+
+  app:
+    <<: *app-common
+    command: ["app"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-fryday}:${POSTGRES_PASSWORD:-change-me-postgres}@db:5432/${POSTGRES_DB:-fryday}
+      RUN_MIGRATIONS: "true"
+      SCHEDULER_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    ports:
+      - "${APP_BIND_PORT:-127.0.0.1:8080}:8000"
+
+  worker:
+    <<: *app-common
+    command: ["worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-fryday}:${POSTGRES_PASSWORD:-change-me-postgres}@db:5432/${POSTGRES_DB:-fryday}
+      RUN_MIGRATIONS: "false"
+      SCHEDULER_ENABLED: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q worker"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  proxy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:2019/config/ || wget --no-verbose --tries=1 --spider http://localhost:80"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  fryday_pgdata:
+  fryday_uploads:
+  fryday_backups:
+  caddy_data:
+  caddy_config:

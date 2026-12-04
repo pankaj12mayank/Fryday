@@ -1,0 +1,150 @@
+/* Step 1: Fryday Design Tokens (Exact parity with /design/fryday-prototype.html) */
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Dark theme (default) */
+  --bg: #0f1115;
+  --tx: #f4f1ec;
+  --mu: #a39e95;
+  --gl: rgba(255, 255, 255, 0.06);
+  --bd: rgba(255, 255, 255, 0.12);
+
+  /* Common semantic & accent tokens */
+  --ac: #ff6b35;
+  --ac2: #ffb020;
+  --ok: #2dd4bf;
+  --wr: #fbbf24;
+  --er: #f87171;
+  --text-on-accent: #1b1206;
+  --accent-grad: linear-gradient(90deg, var(--ac), var(--ac2));
+  --logo-grad: linear-gradient(135deg, var(--ac), var(--ac2));
+  --glass-blur: 18px;
+  --glass-radius: 18px;
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  --surf-elev: #161920;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115;
+    --tx: #f4f1ec;
+    --mu: #a39e95;
+    --gl: rgba(255, 255, 255, 0.06);
+    --bd: rgba(255, 255, 255, 0.12);
+    --surf-elev: #161920;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="light"] {
+  --bg: #f6f1ea;
+  --tx: #2a2118;
+  --mu: #7a6e60;
+  --gl: rgba(255, 255, 255, 0.7);
+  --bd: rgba(120, 80, 40, 0.16);
+  --surf-elev: #fffaf3;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f6f1ea;
+    --tx: #2a2118;
+    --mu: #7a6e60;
+    --gl: rgba(255, 255, 255, 0.7);
+    --bd: rgba(120, 80, 40, 0.16);
+    --surf-elev: #fffaf3;
+    color-scheme: light;
+  }
+}
+
+html {
+  scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: 14px/1.55 "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+.kv,
+.wm {
+  font-family: "Space Grotesk", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Floating ambient blurred orbs */
+.orb {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.45;
+  z-index: 0;
+  pointer-events: none;
+  animation: orb-float 14s ease-in-out infinite alternate;
+}
+
+.orb-1 {
+  width: 380px;
+  height: 380px;
+  background: var(--ac);
+  top: -80px;
+  left: -60px;
+}
+
+.orb-2 {
+  width: 340px;
+  height: 340px;
+  background: #14b8a6;
+  bottom: -80px;
+  right: -40px;
+  animation-delay: -5s;
+}
+
+@keyframes orb-float {
+  to {
+    transform: translate(60px, 40px) scale(1.2);
+  }
+}
+
+.glass {
+  background: var(--gl);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--bd);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb,
+  .lg,
+  .cube,
+  .bars i,
+  .fc .glass,
+  .pv,
+  .to,
+  .shk {
+    animation: none !important;
+    transition: none !important;
+  }
+}
