@@ -22,5 +22,6 @@ cryptography==42.0.8
 boto3==1.35.99
 pytest==9.1.1
 mypy==2.4.1
+ruff==0.8.4
 pandas-stubs==3.1.2.261202
 openpyxl-stubs==0.1.25

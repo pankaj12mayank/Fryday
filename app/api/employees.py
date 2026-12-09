@@ -6,7 +6,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 import pandas as pd
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -25,9 +25,12 @@ router = APIRouter(prefix="/employees", tags=["Employees"])
 
 @router.get("", response_model=list[EmployeeOut])
 def list_employees(
+    response: Response,
     search: str | None = None,
     department: str | None = None,
     status_filter: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -48,7 +51,11 @@ def list_employees(
                 Employee.team_name.ilike(like),
             )
         )
-    return q.order_by(Employee.employee_code.asc()).all()
+    response.headers["X-Total-Count"] = str(q.count())
+    q = q.order_by(Employee.employee_code.asc())
+    if limit is not None:
+        q = q.offset(offset).limit(limit)
+    return q.all()
 
 
 @router.get("/departments", response_model=list[str])

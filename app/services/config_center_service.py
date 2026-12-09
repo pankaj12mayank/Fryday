@@ -42,6 +42,7 @@ RISKY_KEYS = {
     "session_timeout_minutes",
     "password_min_length",
     "max_login_attempts",
+    "lockout_duration_minutes",
     "require_2fa",
     "secret_key_rotation_days",
     "app_name",
@@ -135,7 +136,7 @@ CONFIG_TABS: dict[str, dict[str, Any]] = {
         "label": "Security",
         "keys": [
             "session_timeout_minutes", "password_min_length", "max_login_attempts",
-            "require_2fa", "secret_key_rotation_days",
+            "lockout_duration_minutes", "require_2fa", "secret_key_rotation_days",
         ],
     },
     "branding": {

@@ -49,13 +49,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def password_policy_violations(password: str) -> list[str]:
+def password_policy_violations(password: str, min_length: int = MIN_PASSWORD_LENGTH) -> list[str]:
     """Return a list of password policy violations (empty when password is acceptable)."""
     issues: list[str] = []
     if not isinstance(password, str):
         return ["Password must be a string."]
-    if len(password) < MIN_PASSWORD_LENGTH:
-        issues.append(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
+    required = max(int(min_length or MIN_PASSWORD_LENGTH), MIN_PASSWORD_LENGTH)
+    if len(password) < required:
+        issues.append(f"Password must be at least {required} characters.")
     if not any(c.isupper() for c in password):
         issues.append("Password must include at least one uppercase letter.")
     if not any(c.islower() for c in password):
@@ -65,9 +66,9 @@ def password_policy_violations(password: str) -> list[str]:
     return issues
 
 
-def ensure_password_policy(password: str) -> None:
-    """Raise HTTP 400 if the password does not satisfy the baseline policy."""
-    issues = password_policy_violations(password)
+def ensure_password_policy(password: str, min_length: int = MIN_PASSWORD_LENGTH) -> None:
+    """Raise HTTP 400 if the password does not satisfy the runtime policy."""
+    issues = password_policy_violations(password, min_length=min_length)
     if issues:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=" ".join(issues))
 
@@ -175,6 +176,34 @@ def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> 
     expire = utcnow() + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 7))
     to_encode.update({"exp": expire, "iat": utcnow(), "type": "refresh"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
+
+
+TWO_FACTOR_CHALLENGE_MINUTES = 5
+
+
+def create_2fa_challenge_token(user: User) -> str:
+    """Create a short-lived token that only permits completing a 2FA login."""
+    settings = get_settings()
+    now = utcnow()
+    payload = {
+        "sub": user.email,
+        "user_id": user.id,
+        "type": "2fa",
+        "purpose": "login",
+        "jti": secrets.token_hex(16),
+        "iat": now,
+        "exp": now + timedelta(minutes=TWO_FACTOR_CHALLENGE_MINUTES),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
+
+
+def decode_2fa_challenge_token(token: str) -> dict:
+    """Decode and validate a 2FA challenge token (raises on invalid/expired)."""
+    settings = get_settings()
+    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+    if payload.get("type") != "2fa" or payload.get("purpose") != "login":
+        raise ValueError("Not a 2FA login challenge token.")
+    return payload
 
 
 def _session_from_token(db: Session, payload: dict) -> UserSession | None:

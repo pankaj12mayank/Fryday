@@ -19,7 +19,7 @@
 ### Identity, Sessions & Governance
 | Table | Key Columns & Constraints | Purpose |
 |---|---|---|
-| `users` | `id` PK, `email` UNIQUE, `password_hash` (bcrypt), `role` (`admin\|hr\|pmo\|manager\|employee`), `is_active`, `last_login_at` | System authentication & RBAC identity |
+| `users` | `id` PK, `email` UNIQUE, `password_hash` (bcrypt), `role` (`super_admin\|project_manager\|hr\|employee`), `is_active`, `failed_login_attempts`, `locked_until`, `totp_secret`, `totp_enabled`, `last_login_at` | System authentication, RBAC identity, login lockout and TOTP 2FA |
 | `user_sessions` | `id` PK, `jti` UNIQUE, `user_id` FK→`users`, `csrf_token`, `ip_address`, `is_revoked`, `expires_at`, `last_seen_at` | Revocable server-side sessions & double-submit CSRF |
 | `audit_logs` | `id` PK, `user_id` FK→`users`, `user_email`, `user_role`, `action`, `entity_type`, `entity_id`, `details` JSONB, `ip_address`, `created_at` | Immutable security, import, evaluation, and backup audit trail |
 | `system_settings` | `key` PK, `value`, `value_type`, `category`, `updated_by` FK→`users` | Configurable HR/PMO weights, standard check-in time, grace period |

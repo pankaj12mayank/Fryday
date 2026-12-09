@@ -1,5 +1,7 @@
 """System settings management and initial admin bootstrap (zero fake employee seeding)."""
 
+from dataclasses import dataclass
+
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -390,6 +392,13 @@ DEFAULT_SETTINGS: list[dict] = [
         "description": "Maximum failed login attempts before account lockout.",
     },
     {
+        "key": "lockout_duration_minutes",
+        "value": "15",
+        "value_type": "int",
+        "category": "security",
+        "description": "How long an account stays locked after too many failed logins.",
+    },
+    {
         "key": "require_2fa",
         "value": "false",
         "value_type": "bool",
@@ -646,6 +655,33 @@ def get_bool_setting(settings_map: dict[str, str | dict], key: str, default: boo
     return sval in ("true", "1", "yes", "y")
 
 
+@dataclass(frozen=True)
+class SecurityPolicy:
+    """Runtime-enforced security policy derived from the Config Center."""
+
+    password_min_length: int = 8
+    max_login_attempts: int = 5
+    lockout_duration_minutes: int = 15
+    session_timeout_minutes: int = 480
+    require_2fa: bool = False
+
+
+def get_security_policy(db: Session) -> SecurityPolicy:
+    """Read and validate security settings from the database.
+
+    Values are clamped to safe bounds so a bad Config Center value cannot
+    disable brute-force protection or create an unusable policy.
+    """
+    smap = get_settings_map(db)
+    return SecurityPolicy(
+        password_min_length=min(max(get_int_setting(smap, "password_min_length", 8), 8), 64),
+        max_login_attempts=min(max(get_int_setting(smap, "max_login_attempts", 5), 1), 100),
+        lockout_duration_minutes=min(max(get_int_setting(smap, "lockout_duration_minutes", 15), 1), 1440),
+        session_timeout_minutes=min(max(get_int_setting(smap, "session_timeout_minutes", 480), 5), 43200),
+        require_2fa=get_bool_setting(smap, "require_2fa", False),
+    )
+
+
 def mask_secret_values(settings_map: dict[str, str | dict] | list) -> dict[str, str | dict] | list:
     """Return masked settings for safe display. Accepts a dict or a list of ORM rows / dicts."""
     secret_keys = {
@@ -776,7 +812,7 @@ def get_category_from_key(key: str) -> str:
     smart_assist = {"smart_assist_enabled", "smart_assist_provider", "smart_assist_api_key", "smart_assist_model"}
     mcp = {"mcp_enabled", "mcp_endpoint", "mcp_token"}
     data_backup = {"backup_retention_days"}
-    security = {"session_timeout_minutes", "password_min_length", "max_login_attempts", "require_2fa", "secret_key_rotation_days"}
+    security = {"session_timeout_minutes", "password_min_length", "max_login_attempts", "lockout_duration_minutes", "require_2fa", "secret_key_rotation_days"}
     branding = {"app_name", "logo_url", "primary_color", "secondary_color", "custom_css"}
 
     if key in secret_keys:
@@ -849,6 +885,11 @@ def validate_settings_update(settings_map: dict[str, str]) -> list[str]:
     max_attempts = int(settings_map.get("max_login_attempts", "5"))
     if max_attempts < 1:
         errors.append("Max login attempts must be at least 1.")
+
+    # 7b. Lockout duration bounds
+    lockout = int(settings_map.get("lockout_duration_minutes", "15"))
+    if lockout < 1 or lockout > 1440:
+        errors.append("Lockout duration must be between 1 and 1440 minutes.")
 
     # 8. Backup retention days must be positive
     retention = int(settings_map.get("backup_retention_days", "30"))

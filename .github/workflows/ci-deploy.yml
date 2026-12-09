@@ -10,9 +10,53 @@ permissions:
   packages: write
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Ruff lint
+        run: ruff check app scripts tests
+
+      - name: Mypy type check
+        run: mypy app --ignore-missing-imports
+
+      - name: JavaScript syntax check
+        run: |
+          node --check app/static/js/app.js
+          node --check app/static/js/api.js
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fryday
+          POSTGRES_PASSWORD: fryday_test
+          POSTGRES_DB: fryday_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fryday -d fryday_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg2://fryday:fryday_test@127.0.0.1:5432/fryday_test
     steps:
       - uses: actions/checkout@v4
 
@@ -32,13 +76,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Run tests (PostgreSQL)
         env:
           ENVIRONMENT: test
         run: pytest -q
 
   build:
-    needs: test
+    needs: [lint, test]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from "../api.js";
+import { apiDownload, apiFetch, apiFetchMeta } from "../api.js";
 import {
   closeModal,
   confirmBox,
@@ -22,6 +22,7 @@ export async function renderEmployeesView(container, { user, navigate }) {
   let statusFilter = "";
   let page = 1;
   let pageSize = 10;
+  let totalEmployees = 0;
 
   const canEdit = isSuperAdmin(user) || isHR(user);
 
@@ -32,12 +33,19 @@ export async function renderEmployeesView(container, { user, navigate }) {
       if (search) params.set("search", search);
       if (department) params.set("department", department);
       if (statusFilter) params.set("status_filter", statusFilter);
+      params.set("limit", String(pageSize));
+      params.set("offset", String((page - 1) * pageSize));
 
-      const [emps, depts] = await Promise.all([
-        apiFetch(`/api/employees?${params.toString()}`),
+      const [empRes, depts] = await Promise.all([
+        apiFetchMeta(`/api/employees?${params.toString()}`),
         apiFetch("/api/employees/departments"),
       ]);
-      employees = emps;
+      employees = empRes.data;
+      totalEmployees = empRes.total ?? employees.length;
+      if (!employees.length && page > 1 && totalEmployees > 0) {
+        page = 1;
+        return load();
+      }
       departments = depts;
       render();
     } catch (err) {
@@ -130,6 +138,7 @@ export async function renderEmployeesView(container, { user, navigate }) {
           toast("Employee added to directory.", "ok");
         }
         closeModal();
+        page = 1;
         load();
       } catch (err) {
         toast(err.message, "er");
@@ -166,6 +175,7 @@ export async function renderEmployeesView(container, { user, navigate }) {
         const res = await apiFetch("/api/employees/import", { method: "POST", body: fd });
         toast(`Imported: ${res.created} created, ${res.updated} updated.`, "ok");
         closeModal();
+        page = 1;
         load();
       } catch (err) {
         toast(err.message, "er");
@@ -174,7 +184,7 @@ export async function renderEmployeesView(container, { user, navigate }) {
   }
 
   function render() {
-    const slice = employees.slice((page - 1) * pageSize, page * pageSize);
+    const slice = employees;
 
     container.innerHTML = `
       <div class="glass fl mb">
@@ -198,7 +208,7 @@ export async function renderEmployeesView(container, { user, navigate }) {
       </div>
 
       <div class="glass card-pad">
-        <h3>Employee Directory (${employees.length})</h3>
+        <h3>Employee Directory (${totalEmployees})</h3>
         <div class="tw">
           ${
             slice.length
@@ -244,12 +254,12 @@ export async function renderEmployeesView(container, { user, navigate }) {
     `;
 
     const pgWrap = document.getElementById("emp-pg");
-    if (pgWrap && employees.length) {
+    if (pgWrap && totalEmployees) {
       pgWrap.append(
-        pager(employees.length, page, pageSize, (p, sz) => {
+        pager(totalEmployees, page, pageSize, (p, sz) => {
           page = p;
           pageSize = sz;
-          render();
+          load();
         })
       );
     }

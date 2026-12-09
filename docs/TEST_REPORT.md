@@ -2,13 +2,15 @@
 
 **Environment Tested**:
 - **Application**: Fryday – HR & PMO Performance Management System
-- **Automated Test Runner**: `pytest -v` (18 test suites across isolated SQLite DBs + TestClient)
-- **Live Integration Deployment**: Docker Compose (`postgres:16-alpine` + FastAPI/Uvicorn + `tesseract-ocr 5.5.0`) at `http://127.0.0.1:8080`, verified from a clean volume reset (`docker compose down -v; docker compose up -d`) with `alembic_version = a1b2c3d4e5f6`
+- **Automated Test Runner**: `pytest -q` (36 tests; SQLite by default, or PostgreSQL when `TEST_DATABASE_URL` is set)
+- **Live Integration Deployment**: Docker Compose (`postgres:16-alpine` + FastAPI/Uvicorn + `tesseract-ocr`) at `http://127.0.0.1:8080`
+
+> **Current status (2026-12-09):** the suite now runs **36 passed** and CI executes it against a real **PostgreSQL 16** service (`TEST_DATABASE_URL`), plus `ruff`, `mypy`, and a JavaScript syntax check. See `README.md` and `docs/AUDIT_REPORT.md` for the authoritative, up-to-date picture. Earlier revisions of this report counted 18 tests on SQLite only.
 
 ---
 
-## 1. Automated Regression Suite (`pytest -v`)
-**Result**: **18 passed, 0 failed** (`93.53s`)
+## 1. Automated Regression Suite (`pytest -q`)
+**Result**: **36 passed, 0 failed** (5–6 min, PostgreSQL 16)
 
 | Test File | Scope Verified | Status |
 |---|---|---|
@@ -23,6 +25,7 @@
 | `tests/test_uploads_and_parsers.py` | Scrum PDF, HRMS Excel, Bulk EOD parsing & unmatched alias resolution | PASS |
 | `tests/test_prompt10_security_and_rbac.py` | Password complexity, bcrypt hashing, revocable sessions, logout, double-submit CSRF, magic-byte upload validation, 5-role RBAC, DB ZIP backups | PASS |
 | `tests/test_prompt11_qa_full_regression.py` | Historical record immutability across new/duplicate uploads, atomic DB backup restore round-trip, health/metrics & filters | PASS |
+| `tests/test_security_hardening.py` | Login lockout + cooldown expiry, runtime password policy, configurable session timeout, TOTP 2FA enroll/login/disable, `require_2fa` policy, users/employees pagination headers | PASS |
 
 ---
 

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
@@ -12,13 +12,17 @@ from app.core.database import get_db
 from app.core.security import (
     ACCESS_COOKIE_NAME,
     CSRF_COOKIE_NAME,
+    create_2fa_challenge_token,
     create_access_token,
+    decode_2fa_challenge_token,
+    ensure_password_policy,
     generate_csrf_token,
     get_current_user,
     hash_password,
     require_roles,
     verify_password,
 )
+from app.core.totp import generate_totp_secret, provisioning_uri, verify_totp
 from app.models.employee import Employee
 from app.models.user import VALID_ROLES, User, UserSession
 from app.schemas.auth import (
@@ -26,10 +30,16 @@ from app.schemas.auth import (
     LoginRequest,
     SessionOut,
     TokenResponse,
+    TwoFactorCodeRequest,
+    TwoFactorDisableRequest,
+    TwoFactorLoginRequest,
+    TwoFactorSetupResponse,
+    TwoFactorStatus,
     UserBrief,
     UserCreate,
     UserUpdate,
 )
+from app.services.settings_service import SecurityPolicy, get_security_policy
 
 router = APIRouter(tags=["Authentication & Users"])
 
@@ -52,7 +62,13 @@ def _to_user_brief(user: User, db: Session) -> UserBrief:
     )
 
 
-def _set_auth_cookies(response: Response, request: Request, token: str, csrf_token: str) -> None:
+def _set_auth_cookies(
+    response: Response,
+    request: Request,
+    token: str,
+    csrf_token: str,
+    max_age: int | None = None,
+) -> None:
     settings = get_settings()
     is_https = (
         settings.SECURE_COOKIES
@@ -60,14 +76,14 @@ def _set_auth_cookies(response: Response, request: Request, token: str, csrf_tok
         or request.url.scheme == "https"
         or request.headers.get("x-forwarded-proto", "").lower() == "https"
     )
-    max_age = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    cookie_max_age = max_age if max_age is not None else settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
         value=token,
         httponly=True,
         secure=is_https,
         samesite="lax",
-        max_age=max_age,
+        max_age=cookie_max_age,
         path="/",
     )
     response.set_cookie(
@@ -76,8 +92,134 @@ def _set_auth_cookies(response: Response, request: Request, token: str, csrf_tok
         httponly=False,
         secure=is_https,
         samesite="lax",
-        max_age=max_age,
+        max_age=cookie_max_age,
         path="/",
+    )
+
+
+# Used to keep failed-login timing consistent for unknown accounts.
+_DUMMY_PASSWORD_HASH = "$2b$12$XSsFeifihiFquD8ZQWQSGuLBM8T0h9K.JPuKG1l/HbFVQTORD1ht6"
+
+
+def _aware_utc(value: datetime | None) -> datetime | None:
+    """Treat naive timestamps (e.g. SQLite) as UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _lockout_remaining(user: User) -> int:
+    locked_until = _aware_utc(user.locked_until)
+    if not locked_until:
+        return 0
+    return max(0, int((locked_until - _now_utc()).total_seconds()) + 1)
+
+
+def _raise_locked(user: User) -> None:
+    remaining = _lockout_remaining(user)
+    raise HTTPException(
+        status_code=status.HTTP_423_LOCKED,
+        detail=f"Account is temporarily locked due to repeated failed sign-in attempts. Try again in {max(1, remaining // 60)} minute(s).",
+        headers={"Retry-After": str(remaining)},
+    )
+
+
+def _record_failed_attempt(
+    db: Session,
+    user: User,
+    request: Request,
+    policy: SecurityPolicy,
+    *,
+    stage: str = "password",
+) -> bool:
+    """Increment the failure counter and lock the account when the limit is hit.
+
+    Returns True when the account is now locked.
+    """
+    user.failed_login_attempts = int(user.failed_login_attempts or 0) + 1
+    locked = user.failed_login_attempts >= policy.max_login_attempts
+    if locked:
+        user.locked_until = _now_utc() + timedelta(minutes=policy.lockout_duration_minutes)
+        user.failed_login_attempts = 0
+    log_audit(
+        db,
+        action="ACCOUNT_LOCKED" if locked else "LOGIN_FAILED",
+        entity_type="user",
+        entity_id=user.id,
+        user=user,
+        details={
+            "email": user.email,
+            "stage": stage,
+            "attempt": user.failed_login_attempts,
+            "max_attempts": policy.max_login_attempts,
+            "locked_until": user.locked_until.isoformat() if user.locked_until else None,
+        },
+        request=request,
+    )
+    db.commit()
+    return locked
+
+
+def _complete_login(
+    user: User,
+    request: Request,
+    response: Response,
+    db: Session,
+    policy: SecurityPolicy,
+    *,
+    method: str,
+) -> TokenResponse:
+    """Create a tracked server-side session and return auth cookies + token."""
+    now = _now_utc()
+    jti = uuid4().hex
+    csrf_token = generate_csrf_token()
+    expires_at = now + timedelta(minutes=policy.session_timeout_minutes)
+
+    db.add(
+        UserSession(
+            jti=jti,
+            user_id=user.id,
+            csrf_token=csrf_token,
+            ip_address=request.client.host if request.client else None,
+            user_agent=(request.headers.get("user-agent") or "")[:250] or None,
+            expires_at=expires_at,
+            last_seen_at=now,
+        )
+    )
+    user.last_login_at = now
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    log_audit(
+        db,
+        action="USER_LOGIN",
+        entity_type="user",
+        entity_id=user.id,
+        user=user,
+        details={"session_jti": jti, "auth_method": method},
+        request=request,
+    )
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        role=user.role,
+        jti=jti,
+        expires_delta=timedelta(minutes=policy.session_timeout_minutes),
+    )
+    _set_auth_cookies(response, request, token, csrf_token, max_age=policy.session_timeout_minutes * 60)
+    return TokenResponse(
+        access_token=token,
+        session_id=jti,
+        csrf_token=csrf_token,
+        user=_to_user_brief(user, db),
     )
 
 
@@ -85,16 +227,47 @@ def _set_auth_cookies(response: Response, request: Request, token: str, csrf_tok
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     email = payload.email.lower().strip()
     user = db.query(User).filter(User.email == email).first()
-    if not user or not verify_password(payload.password, user.password_hash):
+    policy = get_security_policy(db)
+
+    if user is not None:
+        remaining = _lockout_remaining(user)
+        if remaining > 0:
+            log_audit(
+                db,
+                action="LOGIN_BLOCKED_LOCKED",
+                entity_type="user",
+                entity_id=user.id,
+                user=user,
+                details={"email": email, "retry_after_seconds": remaining},
+                request=request,
+            )
+            db.commit()
+            _raise_locked(user)
+        if _aware_utc(user.locked_until) is not None:
+            # Lockout window elapsed — clear it before evaluating the password.
+            user.locked_until = None
+            user.failed_login_attempts = 0
+            db.commit()
+
+    if not user:
+        # Constant-ish work factor so unknown emails cannot be probed by timing.
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
         log_audit(
             db,
             action="LOGIN_FAILED",
             entity_type="user",
-            details={"email": email},
+            details={"email": email, "reason": "unknown_account"},
             request=request,
         )
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+
+    if not verify_password(payload.password, user.password_hash):
+        locked = _record_failed_attempt(db, user, request, policy)
+        if locked:
+            _raise_locked(user)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
+
     if not user.is_active:
         log_audit(
             db,
@@ -122,43 +295,152 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
             detail="This account role is no longer permitted to sign in. Contact an administrator.",
         )
 
-    settings = get_settings()
-    now = datetime.now(timezone.utc)
-    jti = uuid4().hex
-    csrf_token = generate_csrf_token()
-    expires_at = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    # Password is valid. If 2FA is enabled, require a second step.
+    if user.totp_enabled:
+        challenge = create_2fa_challenge_token(user)
+        log_audit(
+            db,
+            action="LOGIN_2FA_CHALLENGE",
+            entity_type="user",
+            entity_id=user.id,
+            user=user,
+            request=request,
+        )
+        db.commit()
+        return TokenResponse(
+            requires_2fa=True,
+            challenge_token=challenge,
+            user=_to_user_brief(user, db),
+        )
 
-    sess = UserSession(
-        jti=jti,
-        user_id=user.id,
-        csrf_token=csrf_token,
-        ip_address=request.client.host if request.client else None,
-        user_agent=(request.headers.get("user-agent") or "")[:250] or None,
-        expires_at=expires_at,
-        last_seen_at=now,
-    )
-    db.add(sess)
-    user.last_login_at = now
+    # Global policy: require 2FA for staff accounts. Super Admin keeps a
+    # bootstrap escape hatch so the workspace cannot be permanently locked out.
+    if policy.require_2fa and user.role != "super_admin":
+        log_audit(
+            db,
+            action="LOGIN_BLOCKED_2FA_REQUIRED",
+            entity_type="user",
+            entity_id=user.id,
+            user=user,
+            details={"email": email},
+            request=request,
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Two-factor authentication is required for this workspace. Enable it from Config Center → Security before signing in, or contact your Super Admin.",
+        )
+
+    return _complete_login(user, request, response, db, policy, method="password")
+
+
+@router.post("/auth/2fa/login", response_model=TokenResponse)
+def two_factor_login(
+    payload: TwoFactorLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Complete a login that was paused for TOTP verification."""
+    try:
+        claims = decode_2fa_challenge_token(payload.challenge_token)
+    except Exception as exc:  # noqa: BLE001 - invalid/expired challenge must be uniform
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Two-factor challenge expired. Sign in again.",
+        ) from exc
+
+    email = str(claims.get("sub") or "").lower()
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not user.is_active or not user.totp_enabled or not user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Two-factor session is no longer valid.")
+
+    policy = get_security_policy(db)
+    remaining = _lockout_remaining(user)
+    if remaining > 0:
+        _raise_locked(user)
+
+    if not verify_totp(user.totp_secret, payload.code):
+        locked = _record_failed_attempt(db, user, request, policy, stage="totp")
+        if locked:
+            _raise_locked(user)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid verification code.")
+
+    return _complete_login(user, request, response, db, policy, method="totp")
+
+
+@router.get("/auth/2fa/status", response_model=TwoFactorStatus)
+def two_factor_status(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    policy = get_security_policy(db)
+    return TwoFactorStatus(enabled=current_user.totp_enabled, required=policy.require_2fa)
+
+
+@router.post("/auth/2fa/setup", response_model=TwoFactorSetupResponse)
+def two_factor_setup(request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Generate a new TOTP secret. 2FA becomes active only after code verification."""
+    secret = generate_totp_secret()
+    current_user.totp_secret = secret
+    current_user.totp_enabled = False
     log_audit(
         db,
-        action="USER_LOGIN",
+        action="2FA_SETUP_STARTED",
         entity_type="user",
-        entity_id=user.id,
-        user=user,
-        details={"session_jti": jti},
+        entity_id=current_user.id,
+        user=current_user,
         request=request,
     )
     db.commit()
-    db.refresh(user)
-
-    token = create_access_token(user_id=user.id, email=user.email, role=user.role, jti=jti)
-    _set_auth_cookies(response, request, token, csrf_token)
-    return TokenResponse(
-        access_token=token,
-        session_id=jti,
-        csrf_token=csrf_token,
-        user=_to_user_brief(user, db),
+    return TwoFactorSetupResponse(
+        secret=secret,
+        otpauth_uri=provisioning_uri(secret, current_user.email),
     )
+
+
+@router.post("/auth/2fa/enable")
+def two_factor_enable(
+    payload: TwoFactorCodeRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Start 2FA setup before verifying a code.")
+    if not verify_totp(current_user.totp_secret, payload.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid verification code. Check your authenticator app and try again.")
+    current_user.totp_enabled = True
+    log_audit(
+        db,
+        action="2FA_ENABLED",
+        entity_type="user",
+        entity_id=current_user.id,
+        user=current_user,
+        request=request,
+    )
+    db.commit()
+    return {"message": "Two-factor authentication enabled."}
+
+
+@router.post("/auth/2fa/disable")
+def two_factor_disable(
+    payload: TwoFactorDisableRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password is incorrect.")
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    log_audit(
+        db,
+        action="2FA_DISABLED",
+        entity_type="user",
+        entity_id=current_user.id,
+        user=current_user,
+        request=request,
+    )
+    db.commit()
+    return {"message": "Two-factor authentication disabled."}
 
 
 @router.get("/auth/csrf")
@@ -280,6 +562,8 @@ def change_password(
 ):
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.new_password, min_length=policy.password_min_length)
     current_user.password_hash = hash_password(payload.new_password)
     # Revoke other sessions upon password change for security hygiene
     current_jti = getattr(request.state, "session_jti", None)
@@ -293,7 +577,10 @@ def change_password(
 
 @router.get("/users", response_model=list[UserBrief])
 def list_users(
+    response: Response,
     role: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     current_user: User = Depends(require_roles("super_admin", "project_manager", "hr")),
     db: Session = Depends(get_db),
 ):
@@ -302,6 +589,9 @@ def list_users(
         q = q.filter(User.id == current_user.id)
     if role:
         q = q.filter(User.role == role)
+    response.headers["X-Total-Count"] = str(q.count())
+    if limit is not None:
+        q = q.offset(offset).limit(limit)
     return [_to_user_brief(u, db) for u in q.all()]
 
 
@@ -327,6 +617,9 @@ def create_user(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A Super Admin already exists. Only one Super Admin account is allowed.")
     if current_user.role == "project_manager" and payload.role not in {"project_manager", "hr", "employee"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
+
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.password, min_length=policy.password_min_length)
 
     user = User(
         email=email,
@@ -397,6 +690,8 @@ def update_user(
             for sess in db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).all():
                 sess.is_revoked = True
     if payload.password:
+        policy = get_security_policy(db)
+        ensure_password_policy(payload.password, min_length=policy.password_min_length)
         user.password_hash = hash_password(payload.password)
         changes["password_reset"] = True
         for sess in db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).all():

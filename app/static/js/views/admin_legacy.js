@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from "../api.js";
+import { apiDownload, apiFetch, apiFetchMeta } from "../api.js";
 import {
   closeModal,
   confirmBox,
@@ -21,6 +21,7 @@ export async function renderUsersView(container, { user }) {
   let users = [];
   let employees = [];
   let sessions = [];
+  let totalUsers = 0;
   let userPage = 1;
   let userSize = 10;
   let sessPage = 1;
@@ -31,11 +32,23 @@ export async function renderUsersView(container, { user }) {
   async function load() {
     container.innerHTML = skeletonHtml(5);
     try {
-      [users, employees, sessions] = await Promise.all([
-        apiFetch("/api/users"),
-        apiFetch("/api/employees"),
+      const userParams = new URLSearchParams({
+        limit: String(userSize),
+        offset: String((userPage - 1) * userSize),
+      });
+      const [userRes, empList, sessList] = await Promise.all([
+        apiFetchMeta(`/api/users?${userParams.toString()}`),
+        apiFetch("/api/employees?limit=1000"),
         apiFetch("/api/auth/sessions"),
       ]);
+      users = userRes.data;
+      totalUsers = userRes.total ?? users.length;
+      employees = empList;
+      sessions = sessList;
+      if (!users.length && userPage > 1 && totalUsers > 0) {
+        userPage = 1;
+        return load();
+      }
       render();
     } catch (err) {
       toast(err.message, "er");
@@ -122,6 +135,7 @@ export async function renderUsersView(container, { user }) {
           }
         });
         closeModal();
+        userPage = 1;
         load();
       } catch (err) {
         toast(err.message, "er");
@@ -130,9 +144,7 @@ export async function renderUsersView(container, { user }) {
   }
 
   function render() {
-    const uTotal = Math.max(1, Math.ceil(users.length / userSize));
-    if (userPage > uTotal) userPage = uTotal;
-    const userSlice = users.slice((userPage - 1) * userSize, userPage * userSize);
+    const userSlice = users;
 
     const sTotal = Math.max(1, Math.ceil(sessions.length / sessSize));
     if (sessPage > sTotal) sessPage = sTotal;
@@ -151,7 +163,7 @@ export async function renderUsersView(container, { user }) {
 
       <div class="glass card-pad mb">
         <div class="card-hd">
-          <h3>System Accounts (${users.length})</h3>
+          <h3>System Accounts (${totalUsers})</h3>
           <span class="tag ne">${canManageUsers ? "Full RBAC" : "View Only"}</span>
         </div>
         <div class="tw">
@@ -215,12 +227,12 @@ export async function renderUsersView(container, { user }) {
       </div>
     `;
 
-    if (users.length) {
+    if (totalUsers) {
       document.getElementById("usr-pager")?.append(
-        pager(users.length, userPage, userSize, (p, s) => {
+        pager(totalUsers, userPage, userSize, (p, s) => {
           userPage = p;
           userSize = s;
-          render();
+          load();
         })
       );
     }

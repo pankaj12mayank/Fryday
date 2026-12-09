@@ -41,43 +41,41 @@ All sensitive secrets and runtime flags are configured strictly via environment 
 
 ---
 
-## 3. Linux Server Production Deployment Instructions (Docker + HTTPS Nginx)
+## 3. Linux Server Production Deployment Instructions (Docker + HTTPS Caddy)
 1. **Install Docker & Compose plugin** on Ubuntu/Debian:
    ```bash
-   sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 openssl
-   sudo systemctl enable --now docker
+   sudo apt-get update && sudo apt-get install -y ca-certificates curl git
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker "$USER" && newgrp docker
    ```
 2. **Configure environment secrets**:
    ```bash
    cp .env.example .env
-   sed -i "s/change-this-to-a-strong-64-char-secret-in-production/$(openssl rand -hex 32)/" .env
-   # Set HTTPS_ENABLED=true, SECURE_COOKIES=true, strong POSTGRES_PASSWORD & INITIAL_ADMIN_PASSWORD
+   # Set SECRET_KEY, POSTGRES_PASSWORD, DOMAIN, ACME_EMAIL,
+   # INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_PASSWORD, HTTPS_ENABLED=true, SECURE_COOKIES=true
    ```
-3. **Provision TLS certificates** (use Let's Encrypt fullchain/privkey in `nginx/certs/Fryday.crt` & `Fryday.key`, or generate a staging self-signed certificate):
+3. **Point DNS at the server** (`A` record `fryday.example.com -> <VPS_PUBLIC_IP>`) and open ports **80/443** (and 22 for SSH).
+4. **Launch PostgreSQL + FastAPI + Caddy reverse proxy**:
    ```bash
-   chmod +x scripts/generate_ssl_cert.sh
-   ./scripts/generate_ssl_cert.sh
-   ```
-4. **Launch PostgreSQL + FastAPI + HTTPS Nginx Reverse Proxy**:
-   ```bash
-   docker compose --profile https up --build -d
+   docker compose up -d --build
    ```
 5. **Verify deployment health & migrations**:
    ```bash
    docker compose ps
-   docker exec Fryday_web alembic current
-   curl -k https://localhost:8443/api/health
+   docker compose exec -T app alembic current
+   curl -fsS http://127.0.0.1:8080/api/health
+   curl -fsS https://<DOMAIN>/api/health
    ```
-   Nginx terminates TLS 1.2/1.3, redirects HTTP (`HTTP_REDIRECT_PORT`, default `8081`) to HTTPS (`HTTPS_PORT`, default `8443`), attaches `HSTS` & security headers, and forwards `X-Forwarded-Proto: https` to Uvicorn (`--proxy-headers`).
+   **Caddy** obtains and renews Let's Encrypt certificates automatically, redirects HTTP → HTTPS, attaches security headers, and forwards `X-Forwarded-Proto: https` to Uvicorn. No manual certificate files or Nginx config are required.
 
 ---
 
 ## 4. Admin User Guide (5-Step Daily & Monthly Workflow)
-1. **User & Employee Setup**: Create role accounts (`admin`, `hr`, `pmo`, `manager`, `employee`) under *User and Role Management* and link employees to their directory profile (`Employee Directory`). Never create synthetic employees in production.
-2. **HRMS Attendance Upload (HR / Admin)**: In *HRMS Upload*, upload the daily/monthly `.xlsx`/`.xls`/`.csv`, verify column mapping and preview rows, resolve any unmatched names manually, and commit without overwriting historical dates unintentionally.
-3. **Scrum PDF/Excel & Bulk EOD (PMO / Manager / Admin)**: Upload Google Sheets Scrum PDFs or spreadsheets under *Scrum Upload* and paste/upload team EOD updates under *Bulk EOD Submission*. Review extraction confidence and missing fields before saving.
-4. **Daily Exception Review (10–15 Min Cockpit)**: Open *Daily Monitoring*, filter by date/department/project, review the 9 exception tabs (Missing EOD, Delayed Tasks, New Blockers, Allocation Issues, Attendance Discrepancies, Scrum/EOD Mismatches), approve clean records in bulk, and resolve flagged items via the Evidence Drawer.
-5. **Monthly Evaluation & Reports**: Enter human-reviewed 6-parameter HR (1–5) & 8-parameter PMO (1–5) scores, generate Monthly Evaluations, complete independent HR, PMO, and Management Sign-Offs, and export Individual Employee PDF/Excel dossiers or Management Summary PDFs from *Performance Reports*.
+1. **User & Employee Setup**: Create role accounts (`super_admin`, `project_manager`, `hr`, `employee`) under *Users & Sessions* and link employees to their directory profile (`Employee Directory`). Never create synthetic employees in production.
+2. **HRMS Attendance Upload (HR / Super Admin)**: In *HRMS Upload*, upload the daily/monthly `.xlsx`/`.xls`/`.csv`, verify column mapping and preview rows, resolve any unmatched names manually, and commit without overwriting historical dates unintentionally.
+3. **Scrum PDF/Excel & Bulk EOD (PMO / HR / Super Admin)**: Upload Google Sheets Scrum PDFs or spreadsheets under *Scrum Upload* and paste/upload team EOD updates under *Bulk EOD Submission*. Review extraction confidence and missing fields before saving.
+4. **Daily Exception Review (10–15 Min Cockpit)**: Open *Daily Monitoring*, filter by date/department/project, review the exception tabs (Missing EOD, Delayed Tasks, New Blockers, Allocation Issues, Attendance Discrepancies, Scrum/EOD Mismatches), approve clean records in bulk, and resolve flagged items via the Evidence Drawer.
+5. **Monthly Evaluation & Reports**: Enter human-reviewed 6-parameter HR (1–5) & 8-parameter PMO (1–5) scores, generate Monthly Evaluations, complete independent HR, PMO, and Super Admin sign-offs, and export Individual Employee PDF/Excel dossiers or Management Summary PDFs from *Reports & Exports*.
 
 ---
 

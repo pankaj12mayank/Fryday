@@ -88,19 +88,19 @@ const ROLE_NAV = {
     ["audit_logs", "Audit Logs", "🧾"],
   ],
   hr: [
-    ["hr_dashboard", "Dashboard", "dY??"],
-    ["daily_monitor", "Attendance Cockpit", "dYs""],
-    ["employees", "Employee Directory", "dY`?"],
-    ["hrms_upload", "HRMS Upload", "dY-,?,?"],
-    ["hr_evaluations", "HR Evaluation", "?-?"],
-    ["monthly_eval", "HR Sign-Off", "?o."],
-    ["reports", "HR Reports", "dY"S"],
-    ["smart_assist", "Smart Assist", "?o""],
-    ["config", "Config Center", "?sT?,?"],
-    ["audit_logs", "Audit Logs", "dY_"],
+    ["hr_dashboard", "Dashboard", "🏠"],
+    ["daily_monitor", "Attendance Cockpit", "🚨"],
+    ["employees", "Employee Directory", "👥"],
+    ["hrms_upload", "HRMS Upload", "🗂️"],
+    ["hr_evaluations", "HR Evaluation", "⭐"],
+    ["monthly_eval", "HR Sign-Off", "✅"],
+    ["reports", "HR Reports", "📊"],
+    ["smart_assist", "Smart Assist", "✨"],
+    ["config", "Config Center", "⚙️"],
+    ["audit_logs", "Audit Logs", "🧾"],
   ],
   emp: [
-    ["employee_dashboard", "My Profile", "dY`?"],
+    ["employee_dashboard", "My Profile", "👤"],
   ],
 };
 
@@ -128,7 +128,8 @@ const R_SA = ["super_admin"];
 const R_PM = ["project_manager"];
 const R_HR = ["hr"];
 const R_STAFF = [...R_SA, ...R_PM, ...R_HR];
-const R_EMP = ["employee"];\nconst R_ALL = [...R_STAFF, ...R_EMP];
+const R_EMP = ["employee"];
+const R_ALL = [...R_STAFF, ...R_EMP];
 
 const VIEW_META = {
   overview: ["Dashboard", "Messy work, sorted by Friday.", renderOverview, R_STAFF],
@@ -279,11 +280,10 @@ function initLoginScreen() {
   // Show demo role quick-fill chips ONLY when ?demo=1 query param is passed (never in normal production URL)
   const qp = new URLSearchParams(window.location.search);
   const isDemo = qp.get("demo") === "1";
-  const is2faPreview = qp.get("twofa") === "1";
   if (isDemo) {
     $("#ch")?.classList.remove("hidden");
     $("#login-sub").textContent = "Sign in below or select a demo role.";
-    const demoEmails = { sa: "admin@teampulse.com", pm: "pm@fryday.app", hr: "hr@fryday.app" };
+    const demoEmails = { sa: "admin@teampulse.com", pm: "pmo@fryday.example.com", hr: "hr@fryday.example.com" };
     $("#ch")?.querySelectorAll("button").forEach((b) => {
       b.onclick = () => {
         $("#ch").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
@@ -316,16 +316,31 @@ function initLoginScreen() {
       $("#otp").classList.add("shk");
       return;
     }
-    $("#oe").textContent = "";
-    if (!pending2faToken || !pending2faUser) return;
-    setAuthSession(pending2faToken, pending2faUser, pending2faCsrf);
-    currentUser = pending2faUser;
-    pending2faToken = null;
-    pending2faUser = null;
-    pending2faCsrf = null;
-    showApp();
-    await navigate(defaultViewFor(currentUser));
-    toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
+    if (!pending2faToken) return;
+    $("#vf").disabled = true;
+    try {
+      const res = await apiFetch("/api/auth/2fa/login", {
+        method: "POST",
+        body: { challenge_token: pending2faToken, code },
+      });
+      setAuthSession(res.access_token, res.user, res.csrf_token || null);
+      currentUser = res.user;
+      pending2faToken = null;
+      pending2faUser = null;
+      pending2faCsrf = null;
+      $("#s2").style.display = "none";
+      $("#s1").style.display = "block";
+      showApp();
+      await navigate(defaultViewFor(currentUser));
+      toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
+    } catch (err) {
+      $("#oe").textContent = err.message;
+      $("#otp").classList.remove("shk");
+      void $("#otp").offsetWidth;
+      $("#otp").classList.add("shk");
+    } finally {
+      $("#vf").disabled = false;
+    }
   };
 
   $("#login-form").addEventListener("submit", async (ev) => {
@@ -351,10 +366,12 @@ function initLoginScreen() {
     loader.show();
     try {
       const res = await apiFetch("/api/auth/login", { method: "POST", body: { email, password } });
-      if (is2faPreview) {
-        pending2faToken = res.access_token;
+      if (res.requires_2fa && res.challenge_token) {
+        pending2faToken = res.challenge_token;
         pending2faUser = res.user;
-        pending2faCsrf = res.csrf_token || null;
+        pending2faCsrf = null;
+        $("#oe").textContent = "";
+        $("#otp").querySelectorAll("input").forEach((x) => (x.value = ""));
         $("#s1").style.display = "none";
         $("#s2").style.display = "block";
         $("#otp input")?.focus();

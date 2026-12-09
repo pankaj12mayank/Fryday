@@ -1,5 +1,6 @@
 """Pytest fixtures for Fryday API and service tests."""
 
+import os
 from pathlib import Path
 import sys
 import pytest
@@ -25,20 +26,32 @@ def test_env(tmp_path, monkeypatch):
     upload_dir.mkdir(parents=True, exist_ok=True)
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file}")
+    # TEST_DATABASE_URL lets CI (and maintainers) run the suite against the same
+    # PostgreSQL engine used in production. Without it, tests use temporary SQLite.
+    test_db_url = os.getenv("TEST_DATABASE_URL")
     monkeypatch.setenv("UPLOAD_DIR", str(upload_dir))
     monkeypatch.setenv("BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("INITIAL_ADMIN_EMAIL", "admin@teampulse.com")
     monkeypatch.setenv("INITIAL_ADMIN_PASSWORD", "Admin@12345!")
+
+    if test_db_url:
+        db_url = test_db_url
+        engine = create_engine(db_url, pool_pre_ping=True, future=True)
+    else:
+        db_url = f"sqlite:///{db_file}"
+        engine = create_engine(
+            db_url,
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
+    monkeypatch.setenv("DATABASE_URL", db_url)
     get_settings.cache_clear()
 
-    engine = create_engine(
-        f"sqlite:///{db_file}",
-        connect_args={"check_same_thread": False},
-        future=True,
-    )
-    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    # Start from a clean schema so stale rows from a previous run cannot leak in.
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
     with TestingSessionLocal() as db:
         ensure_defaults(db)

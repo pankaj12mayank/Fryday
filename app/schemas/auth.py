@@ -46,11 +46,37 @@ class UserBrief(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    access_token: str = ""
     token_type: str = "bearer"
     session_id: str | None = None
     csrf_token: str | None = None
     user: UserBrief
+    requires_2fa: bool = False
+    challenge_token: str | None = None
+
+
+class TwoFactorLoginRequest(BaseModel):
+    challenge_token: str = Field(min_length=10, max_length=4096)
+    code: str = Field(min_length=6, max_length=10)
+
+
+class TwoFactorCodeRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=10)
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    issuer: str = "Fryday"
+
+
+class TwoFactorStatus(BaseModel):
+    enabled: bool
+    required: bool = False
 
 
 class SessionOut(BaseModel):

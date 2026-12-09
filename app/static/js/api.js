@@ -94,6 +94,33 @@ export async function apiFetch(path, options = {}) {
   return handleResponse(res);
 }
 
+/** Like apiFetch, but also returns response metadata (e.g. X-Total-Count). */
+export async function apiFetchMeta(path, options = {}) {
+  const token = getToken();
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = getCsrfToken();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+  const isFormData = options.body instanceof FormData;
+  if (!isFormData && options.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+  const body =
+    options.body && !isFormData && typeof options.body !== "string"
+      ? JSON.stringify(options.body)
+      : options.body;
+
+  const res = await fetch(path, { ...options, credentials: "same-origin", headers, body });
+  const data = await handleResponse(res);
+  const total = Number(res.headers.get("X-Total-Count"));
+  return { data, total: Number.isFinite(total) ? total : null, headers: res.headers };
+}
+
 export async function apiDownload(path, fallbackFilename) {
   const token = getToken();
   const res = await fetch(path, {

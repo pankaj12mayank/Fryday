@@ -8,8 +8,9 @@ from uuid import uuid4
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, Request, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from app.api.router import api_router
 from app.core.config import get_settings
@@ -23,7 +24,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 configure_logging()
 logger = logging.getLogger("teampulse.http")
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-_CSRF_EXEMPT_PATHS = {"/api/auth/login", "/api/health"}
+_CSRF_EXEMPT_PATHS = {"/api/auth/login", "/api/auth/2fa/login", "/api/health"}
 
 
 @asynccontextmanager
@@ -55,6 +56,15 @@ async def lifespan(app: FastAPI):
             except StopIteration:
                 pass
             db.close()
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """Static file server that never lets browsers cache (avoids stale SPA bundles)."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
 
 
 def create_app() -> FastAPI:
@@ -141,7 +151,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(api_router)
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/", include_in_schema=False)
     def serve_spa():

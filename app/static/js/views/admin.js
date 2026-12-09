@@ -47,7 +47,7 @@ const TAB_KEYS = {
   smart_assist: ["smart_assist_enabled", "smart_assist_provider", "smart_assist_api_key", "smart_assist_model"],
   mcp: ["mcp_enabled", "mcp_endpoint", "mcp_token"],
   data_backup: ["backup_retention_days"],
-  security: ["session_timeout_minutes", "password_min_length", "max_login_attempts", "require_2fa", "secret_key_rotation_days"],
+  security: ["session_timeout_minutes", "password_min_length", "max_login_attempts", "lockout_duration_minutes", "require_2fa", "secret_key_rotation_days"],
   branding: ["logo_url", "primary_color", "secondary_color", "custom_css"],
 };
 
@@ -145,6 +145,18 @@ export async function renderConfigCenterView(container, { user }) {
         </div>
         <div id="cfg-panel">${renderTabPanel()}</div>
       </div>
+      ${
+        activeTab === "security"
+          ? `<div class="glass card-pad mb" id="tfa-card">
+               <div class="card-hd">
+                 <h3>My Two-Factor Authentication</h3>
+                 <span id="tfa-status" class="tag ne">Loading…</span>
+               </div>
+               <p class="mu" style="font-size:13px">Protect your own account with a TOTP authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password). This is independent of the workspace-wide <code>require_2fa</code> policy above.</p>
+               <div id="tfa-body"><div class="mu">Loading…</div></div>
+             </div>`
+          : ""
+      }
     `;
 
     container.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
@@ -224,12 +236,99 @@ export async function renderConfigCenterView(container, { user }) {
 
     tilt(container);
     countUp(container);
+    if (activeTab === "security") renderTwoFactorCard(container);
   }
 
   await load();
 }
 
 export const renderSettingsView = renderConfigCenterView;
+
+async function renderTwoFactorCard(container) {
+  const card = container.querySelector("#tfa-card");
+  if (!card) return;
+  const body = card.querySelector("#tfa-body");
+  const badge = card.querySelector("#tfa-status");
+  let status = { enabled: false, required: false };
+  try {
+    status = await apiFetch("/api/auth/2fa/status");
+  } catch (err) {
+    body.innerHTML = `<div class="alert alert-er">${esc(err.message)}</div>`;
+    return;
+  }
+  badge.className = `tag ${status.enabled ? "ok" : status.required ? "wr" : "ne"}`;
+  badge.textContent = status.enabled ? "Enabled" : status.required ? "Required — not enabled" : "Not enabled";
+
+  if (status.enabled) {
+    body.innerHTML = `
+      <div class="alert alert-in mb">Your account is protected by TOTP two-factor authentication.</div>
+      <form id="tfa-disable" class="form-stack" style="max-width:420px">
+        <div class="form-group"><label>Confirm your password to disable 2FA</label><input name="password" type="password" autocomplete="current-password" required /></div>
+        <button type="submit" class="btn dg">Disable 2FA</button>
+      </form>`;
+    body.querySelector("#tfa-disable").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const password = new FormData(ev.target).get("password");
+      try {
+        const res = await withLoader(() =>
+          apiFetch("/api/auth/2fa/disable", { method: "POST", body: { password } })
+        );
+        toast(res.message, "ok");
+        renderTwoFactorCard(container);
+      } catch (err) {
+        toast(err.message, "er");
+      }
+    });
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="alert ${status.required ? "alert-wr" : "alert-in"} mb">
+      ${
+        status.required
+          ? "Workspace policy requires 2FA for staff accounts. Enable it now to keep signing in."
+          : "2FA is optional but strongly recommended for admin and HR accounts."
+      }
+    </div>
+    <button type="button" class="btn pri" id="tfa-start">Enable 2FA</button>
+    <div id="tfa-setup"></div>`;
+
+  body.querySelector("#tfa-start").onclick = async () => {
+    try {
+      const setup = await withLoader(() => apiFetch("/api/auth/2fa/setup", { method: "POST" }));
+      const box = body.querySelector("#tfa-setup");
+      box.innerHTML = `
+        <div class="alert alert-in mb">
+          <strong>1.</strong> Add this secret to your authenticator app:<br />
+          <code style="font-size:16px;letter-spacing:2px;">${esc(setup.secret)}</code><br />
+          <span class="mu">Or use the provisioning link:</span>
+          <a href="${esc(setup.otpauth_uri)}">otpauth:// link</a>
+        </div>
+        <form id="tfa-verify" class="form-stack" style="max-width:360px">
+          <div class="form-group">
+            <label>2. Enter the 6-digit code shown in the app</label>
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required />
+          </div>
+          <button type="submit" class="btn pri">Verify &amp; enable</button>
+        </form>`;
+      box.querySelector("#tfa-verify").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const code = String(new FormData(ev.target).get("code") || "").trim();
+        try {
+          const res = await withLoader(() =>
+            apiFetch("/api/auth/2fa/enable", { method: "POST", body: { code } })
+          );
+          toast(res.message, "ok");
+          renderTwoFactorCard(container);
+        } catch (err) {
+          toast(err.message, "er");
+        }
+      });
+    } catch (err) {
+      toast(err.message, "er");
+    }
+  };
+}
 
 /* ================= SMART ASSIST ================= */
 export async function renderSmartAssistView(container, { navigate }) {
