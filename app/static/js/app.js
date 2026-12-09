@@ -292,10 +292,12 @@ function initLoginScreen() {
     });
   }
 
-  $("#eye").onclick = () => {
-    const p = $("#pw");
-    p.type = p.type === "password" ? "text" : "password";
+  const pwEl = $("#pw");
+  const toggleEye = () => {
+    if (!pwEl) return;
+    pwEl.type = pwEl.type === "password" ? "text" : "password";
   };
+  $("#eye")?.addEventListener("click", toggleEye);
 
   $("#fg").onclick = () => toast("Contact your Super Admin to reset your Fryday password.", "wr");
 
@@ -386,6 +388,7 @@ function initLoginScreen() {
       errBox.textContent = err.message;
       errBox.classList.remove("hidden");
       shakeField($("#f2"), "");
+      toast(err.message, "er");
     } finally {
       loader.hide();
     }

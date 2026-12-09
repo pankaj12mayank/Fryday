@@ -177,9 +177,11 @@ export async function renderUsersView(container, { user }) {
                     <td>${esc(u.email)}</td>
                     <td><span class="tag">${esc(u.role)}</span></td>
                     <td>${u.employee_id ? `#${u.employee_id}` : "-"}</td>
-                    <td>${statusBadge(u.is_active ? "active" : "inactive")}</td>
+                    <td>
+                      <span class="tag ${u.is_active ? "ok" : "er"} usr-status" data-uid="${u.id}" style="cursor:pointer" title="${u.is_active ? "Click to deactivate this account" : "Click to activate this account"}">${esc(u.is_active ? "Active" : "Inactive")}</span>
+                    </td>
                     <td><span class="mu" style="font-size:12px">${u.last_login_at ? esc(u.last_login_at.slice(0, 19).replace("T", " ")) : "Never"}</span></td>
-                    <td>${canManageUsers ? `<button type="button" class="btn btn-sm usr-edit" data-id="${u.id}">Edit</button>` : "-"}</td>
+                    <td>${canManageUsers ? `<button type="button" class="btn btn-sm usr-edit" data-id="${u.id}">Edit</button> <button type="button" class="btn dg btn-sm usr-del" data-id="${u.id}">Delete</button>` : "-"}</td>
                   </tr>`
                 )
                 .join("")}
@@ -251,6 +253,56 @@ export async function renderUsersView(container, { user }) {
       btn.addEventListener("click", () => {
         const u = users.find((x) => x.id === Number(btn.dataset.id));
         if (u) openUserModal(u);
+      });
+    });
+    container.querySelectorAll(".usr-status").forEach((el) => {
+      el.addEventListener("click", async () => {
+        const id = Number(el.dataset.uid);
+        const target = users.find((x) => x.id === id);
+        if (!target) return;
+        if (id === user.id) {
+          toast("You cannot deactivate your own account.", "er");
+          return;
+        }
+        if (target.role === "super_admin") {
+          toast("The Super Admin account cannot be deactivated from the UI.", "er");
+          return;
+        }
+        const next = !target.is_active;
+        try {
+          await withLoader(async () => {
+            await apiFetch(`/api/users/${id}`, {
+              method: "PATCH",
+              body: { full_name: target.full_name, role: target.role, is_active: next, employee_id: target.employee_id ?? null },
+            });
+          });
+          toast(next ? "Account activated." : "Account deactivated.", "ok");
+          load();
+        } catch (err) {
+          toast(err.message, "er");
+        }
+      });
+    });
+    container.querySelectorAll(".usr-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = Number(btn.dataset.id);
+        const u = users.find((x) => x.id === id);
+        confirmBox(
+          "Delete User?",
+          `Permanently delete the account ${u ? u.email : id}? Related sessions/employee links will be cleaned up. This action cannot be undone.`,
+          async () => {
+            try {
+              await withLoader(async () => {
+                await apiFetch(`/api/users/${id}`, { method: "DELETE" });
+              });
+              toast("User deleted.", "ok");
+              load();
+            } catch (err) {
+              toast(err.message, "er");
+            }
+          },
+          true
+        );
       });
     });
     container.querySelectorAll(".sess-revoke").forEach((btn) => {
