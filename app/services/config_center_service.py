@@ -220,6 +220,15 @@ def get_all_tabs_meta(user: User) -> dict[str, Any]:
 
 def apply_settings(db: Session, updates: dict[str, str], user: User, request: Any) -> dict[str, Any]:
     """Validate, apply settings changes, and audit log with old/new values."""
+    # Smart Assist drives an LLM provider + paid API usage → Super Admin only.
+    if user.role != "super_admin":
+        smart_keys = sorted(k for k in updates if k.startswith("smart_assist_"))
+        if smart_keys:
+            return {
+                "success": False,
+                "errors": [f"Only the Super Admin can change Smart Assist settings ({', '.join(smart_keys)})."],
+            }
+
     # Validate
     current_map = get_settings_map(db)
     str_updates: dict[str, str] = {k: (v if isinstance(v, str) else str(v)) for k, v in updates.items()}

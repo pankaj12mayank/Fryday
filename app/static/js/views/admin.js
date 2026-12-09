@@ -85,9 +85,11 @@ export async function renderConfigCenterView(container, { user }) {
     }
   }
 
-  function renderTabPanel() {
+  function renderTabPanelContent() {
     const keys = TAB_KEYS[activeTab] || [];
     const relevant = keys.map((k) => items.find((s) => s.key === k)).filter(Boolean);
+    // Smart Assist drives an LLM provider + paid API usage → Super Admin only.
+    const editable = activeTab === "smart_assist" ? isSuperAdmin(user) : canEditSettings;
 
     const rows = relevant.map((s) => {
       const isBool = s.value === "true" || s.value === "false";
@@ -95,11 +97,11 @@ export async function renderConfigCenterView(container, { user }) {
       const isRisky = s.is_risky === true;
       const inputType = isSecret ? "password" : "text";
       const valueInput = isBool
-        ? `<button type="button" class="sw ${s.value === "true" ? "on" : ""} cfg-sw" data-key="${esc(s.key)}" ${canEditSettings ? "" : "disabled"} aria-pressed="${s.value === "true"}"></button>
+        ? `<button type="button" class="sw ${s.value === "true" ? "on" : ""} cfg-sw" data-key="${esc(s.key)}" ${editable ? "" : "disabled"} aria-pressed="${s.value === "true"}"></button>
            <input type="hidden" name="setting_${esc(s.key)}" value="${esc(s.value)}" />`
-        : `<input name="setting_${esc(s.key)}" type="${inputType}" value="${esc(isSecret && s.value ? MASKED_SECRET : s.value)}" ${canEditSettings ? "" : "disabled"} />`;
+        : `<input name="setting_${esc(s.key)}" type="${inputType}" value="${esc(isSecret && s.value ? MASKED_SECRET : s.value)}" ${editable ? "" : "disabled"} />`;
 
-      const testBtn = TEST_CONNECTABLE[s.key]
+      const testBtn = editable && TEST_CONNECTABLE[s.key]
         ? `<button type="button" class="btn btn-sm cfg-test-connect" data-source="${esc(TEST_CONNECTABLE[s.key])}" style="margin-left:6px;">Test Connection</button>`
         : "";
 
@@ -128,9 +130,22 @@ export async function renderConfigCenterView(container, { user }) {
             <tbody>${rows.join("")}</tbody>
           </table>
         </div>
-        ${canEditSettings ? `<div><button type="submit" class="btn pri">Save Settings</button></div>` : `<div class="alert">Read-only mode for ${esc(isHR(user) ? "HR" : user.role)}. Super Admin or Project Manager required to modify rules.</div>`}
+        ${editable ? `<div><button type="submit" class="btn pri">Save Settings</button></div>` : `<div class="alert">${activeTab === "smart_assist" ? "Only the Super Admin can modify Smart Assist settings (AI provider usage cost)." : `Read-only mode for ${esc(isHR(user) ? "HR" : user.role)}. Super Admin or Project Manager required to modify rules.`}</div>`}
       </form>
     `;
+  }
+
+  function renderTfaCardHtml() {
+    if (activeTab !== "security") return "";
+    return `
+      <div class="glass card-pad mb" id="tfa-card">
+           <div class="card-hd">
+             <h3>My Two-Factor Authentication</h3>
+             <span id="tfa-status" class="tag ne">Loading…</span>
+           </div>
+           <p class="mu" style="font-size:13px">Protect your own account with a TOTP authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password). This is independent of the workspace-wide <code>require_2fa</code> policy above.</p>
+           <div id="tfa-body"><div class="mu">Loading…</div></div>
+         </div>`;
   }
 
   function render() {
@@ -143,29 +158,43 @@ export async function renderConfigCenterView(container, { user }) {
         <div class="tabs" role="tablist">
           ${CONFIG_TABS.map(([id, label]) => `<button type="button" class="tab-btn ${activeTab === id ? "on" : ""}" data-tab="${id}">${esc(label)}</button>`).join("")}
         </div>
-        <div id="cfg-panel">${renderTabPanel()}</div>
+        <div id="cfg-panel">${renderTabPanelContent()}</div>
       </div>
-      ${
-        activeTab === "security"
-          ? `<div class="glass card-pad mb" id="tfa-card">
-               <div class="card-hd">
-                 <h3>My Two-Factor Authentication</h3>
-                 <span id="tfa-status" class="tag ne">Loading…</span>
-               </div>
-               <p class="mu" style="font-size:13px">Protect your own account with a TOTP authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password). This is independent of the workspace-wide <code>require_2fa</code> policy above.</p>
-               <div id="tfa-body"><div class="mu">Loading…</div></div>
-             </div>`
-          : ""
-      }
+      ${renderTfaCardHtml()}
     `;
 
     container.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         activeTab = btn.dataset.tab;
-        render();
+        const panel = container.querySelector("#cfg-panel");
+        if (panel) panel.innerHTML = renderTabPanelContent();
+        bindPanelHandlers();
+        tilt(container);
+        countUp(container);
+        const tfa = container.querySelector("#tfa-card");
+        if (activeTab === "security") {
+          const wrap = document.createElement("div");
+          wrap.innerHTML = renderTfaCardHtml();
+          if (tfa) {
+            tfa.replaceWith(wrap.firstElementChild);
+          } else {
+            container.append(wrap.firstElementChild);
+          }
+          renderTwoFactorCard(container);
+        } else if (tfa) {
+          tfa.remove();
+        }
       });
     });
 
+    bindPanelHandlers();
+
+    tilt(container);
+    countUp(container);
+    if (activeTab === "security") renderTwoFactorCard(container);
+  }
+
+  function bindPanelHandlers() {
     container.querySelectorAll(".cfg-sw").forEach((sw) => {
       sw.addEventListener("click", () => {
         const key = sw.dataset.key;
@@ -233,10 +262,6 @@ export async function renderConfigCenterView(container, { user }) {
         }
       });
     }
-
-    tilt(container);
-    countUp(container);
-    if (activeTab === "security") renderTwoFactorCard(container);
   }
 
   await load();
