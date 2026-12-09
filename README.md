@@ -93,6 +93,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 - **Encrypted, checksum-verified** database backups with atomic restore and optional S3-compatible offsite storage.
 - Scheduled jobs (nightly backup, daily pulse) via a dedicated **worker** service.
 - **MCP** token tooling for scoped automation (rate-limited, audited).
+- **Smart Assist** (LLM) is Super Admin-only; MCP tools remain the deterministic execution layer behind it.
 
 ---
 
@@ -316,6 +317,50 @@ Returns a JWT plus HttpOnly `Fryday_access` / `Fryday_refresh` cookies and a rea
 > ```
 
 API groups include: `auth`, `users`, `employees`, `departments`/`designations`, `projects`/`assignments`, `leaves`, `tasks`/`blockers`/`deliveries`, `uploads` (18 endpoints), `hr-evaluations`, `pmo-evaluations`, `monthly`, `dashboards`, `daily`, `reports`, `config-center`, `mcp`, `audit-logs`, `backups`, `schedules`, `system`, `health`.
+
+---
+
+## MCP (Model Context Protocol) — AI tool access
+
+Fryday exposes a **role-scoped MCP-style tool API** at `/api/mcp` (served by the same FastAPI app). It never bypasses services, RBAC, or project scoping — tools are computed through the existing business layer.
+
+**Available tools (8):**
+
+| Tool | Purpose |
+|---|---|
+| `get_missing_eods` | List employees missing EOD for a date (scope-bound). |
+| `get_daily_pulse_summary` | Daily pulse summary + top exceptions. |
+| `get_exceptions` | Exceptions/discrepancies (missing EOD, delays, blockers…). |
+| `trace_employee_monthly_evidence` | Monthly evidence dossier trace for an employee. |
+| `draft_report` | Draft a report payload (no side effects). |
+| `run_daily_pulse` | Compute/apply daily pulse (requires `confirm=true` → human approval). |
+| `get_config` | Sanitized settings/config snapshot. |
+| `health_check` | Service health. |
+
+**Token lifecycle (Super Admin / PM):**
+
+```bash
+# Create token (limits: expires_in_days, rate_limit_per_minute)
+curl -X POST http://127.0.0.1:8080/api/mcp/tokens \
+  -H "Authorization: Bearer <USER_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"my-agent","user_id":1,"description":"AI agent","expires_in_days":30,"rate_limit_per_minute":10}'
+
+# List / revoke
+curl http://127.0.0.1:8080/api/mcp/tokens -H "Authorization: Bearer <USER_JWT>"
+curl -X POST http://127.0.0.1:8080/api/mcp/tokens/<id>/revoke -H "Authorization: Bearer <USER_JWT>"
+
+# Tool discovery
+curl http://127.0.0.1:8080/api/mcp/tools -H "Authorization: Bearer <MCP_TOKEN>"
+
+# Tool call
+curl -X POST http://127.0.0.1:8080/api/mcp/tools/call \
+  -H "Authorization: Bearer <MCP_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"get_missing_eods","arguments":{"target_date":"2026-12-04"}}'
+```
+
+> The raw token is returned **once** at creation — store it securely. Tokens are scoped by the owning user’s roles and audited (`MCP_TOOLS_LIST`, tool execution logs).
 
 ---
 
