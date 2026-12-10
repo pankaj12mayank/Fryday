@@ -15,6 +15,7 @@ from app.models.organization import Project
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate, TaskVerifyRequest
+from app.services.challenge_service import record_event, record_for_employee
 
 router = APIRouter(prefix="/tasks", tags=["Tasks & Delivery"])
 
@@ -243,6 +244,8 @@ def update_task(
     )
     db.commit()
     db.refresh(task)
+    if prev_status != "completed" and task.status == "completed":
+        record_for_employee(db, task.employee_id, "task_completed", "task", task.id)
     emp = db.get(Employee, task.employee_id)
     return _task_to_out(task, emp)
 
@@ -308,6 +311,7 @@ def verify_task(
     )
     db.commit()
     db.refresh(task)
+    record_event(db, current_user, "task_verified", "task", task.id)
     emp = db.get(Employee, task.employee_id)
     return _task_to_out(task, emp)
 

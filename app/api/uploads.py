@@ -33,6 +33,7 @@ from app.schemas.uploads import (
     SingleEodSubmitRequest,
     UploadBatchOut,
 )
+from app.services.challenge_service import record_eod_events, record_event, record_for_employee_rows
 from app.services.eod_parser import parse_bulk_eod_csv, parse_bulk_eod_text
 from app.services.hrms_parser import generate_hrms_template_xlsx, parse_hrms_excel_detailed
 from app.services.matching_service import EmployeeMatcher, resolve_unmatched_record
@@ -407,6 +408,8 @@ def commit_scrum_upload(
     )
     db.commit()
     db.refresh(batch)
+    scrum_rows = db.query(ScrumEntry).filter(ScrumEntry.batch_id == batch.id).all()
+    record_for_employee_rows(db, scrum_rows, "scrum_submitted", "scrum_entry", "entry_date")
     return batch
 
 
@@ -535,6 +538,8 @@ async def upload_scrum_pdf(
     )
     db.commit()
     db.refresh(batch)
+    scrum_rows = db.query(ScrumEntry).filter(ScrumEntry.batch_id == batch.id).all()
+    record_for_employee_rows(db, scrum_rows, "scrum_submitted", "scrum_entry", "entry_date")
     return batch
 
 
@@ -772,6 +777,7 @@ def commit_hrms_upload(
     )
     db.commit()
     db.refresh(batch)
+    record_event(db, current_user, "hrms_uploaded", "upload_batch", batch.id)
     return batch
 
 
@@ -911,6 +917,7 @@ async def upload_hrms_excel(
     )
     db.commit()
     db.refresh(batch)
+    record_event(db, current_user, "hrms_uploaded", "upload_batch", batch.id)
     return batch
 
 
@@ -1140,6 +1147,8 @@ def commit_bulk_eod(
     )
     db.commit()
     db.refresh(batch)
+    eod_rows = db.query(EodSubmission).filter(EodSubmission.batch_id == batch.id).all()
+    record_eod_events(db, eod_rows)
     return batch
 
 
@@ -1257,6 +1266,8 @@ def submit_bulk_eod(
     )
     db.commit()
     db.refresh(batch)
+    eod_rows = db.query(EodSubmission).filter(EodSubmission.batch_id == batch.id).all()
+    record_eod_events(db, eod_rows)
     return batch
 
 
@@ -1264,7 +1275,7 @@ def submit_bulk_eod(
 def submit_single_eod(
     payload: SingleEodSubmitRequest,
     request: Request,
-    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    current_user: User = Depends(require_roles("super_admin", "project_manager", "employee")),
     db: Session = Depends(get_db),
 ):
     if payload.employee_id:
@@ -1307,6 +1318,7 @@ def submit_single_eod(
     )
     db.commit()
     db.refresh(eod)
+    record_eod_events(db, [eod])
     return EodSubmissionOut(
         id=eod.id,
         batch_id=eod.batch_id,

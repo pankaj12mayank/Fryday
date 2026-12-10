@@ -41,6 +41,13 @@ DEFAULT_SETTINGS: list[dict] = [
         "category": "organization",
         "description": "Organization contact email address.",
     },
+    {
+        "key": "holiday_calendar",
+        "value": "[]",
+        "value_type": "json",
+        "category": "organization",
+        "description": 'Organization holiday dates as a JSON list of ISO dates, e.g. ["2026-01-26", "2026-03-04"].',
+    },
     # ---- Users and Scope ----
     {
         "key": "user_default_role",
@@ -129,6 +136,49 @@ DEFAULT_SETTINGS: list[dict] = [
         "value_type": "float",
         "category": "pmo_rules",
         "description": "Daily PMO deduction when an unresolved blocker is active.",
+    },
+    # ---- Challenge Engine ----
+    {
+        "key": "challenge_enabled",
+        "value": "true",
+        "value_type": "bool",
+        "category": "challenges",
+        "description": "Enable the XP / missions / streak engagement engine.",
+    },
+    {
+        "key": "challenge_target_pct",
+        "value": "0.9",
+        "value_type": "float",
+        "category": "challenges",
+        "description": "Completion ratio used for auto-scaled missions (e.g. 0.9 = 90% of expected working days).",
+    },
+    {
+        "key": "challenge_daily_xp_cap",
+        "value": "100",
+        "value_type": "int",
+        "category": "challenges",
+        "description": "Maximum XP a user can earn from events in one day.",
+    },
+    {
+        "key": "challenge_eod_cutoff",
+        "value": "19:00",
+        "value_type": "string",
+        "category": "challenges",
+        "description": "EOD on-time cutoff (HH:MM, organization timezone) for the on-time EOD mission.",
+    },
+    {
+        "key": "challenge_backdate_days",
+        "value": "1",
+        "value_type": "int",
+        "category": "challenges",
+        "description": "How many days back a late submission may still count towards missions.",
+    },
+    {
+        "key": "challenge_leaderboard_enabled",
+        "value": "true",
+        "value_type": "bool",
+        "category": "challenges",
+        "description": "Show the team/department weekly leaderboard.",
     },
     # ---- Attendance Rules ----
     {
@@ -309,6 +359,20 @@ DEFAULT_SETTINGS: list[dict] = [
         "value_type": "string",
         "category": "notifications",
         "description": "HTML body template for report email. Placeholders: {{recipient_name}}, {{report_type}}, {{period}}, {{summary}}.",
+    },
+    {
+        "key": "email_template_challenge_weekly_subject",
+        "value": "Fryday Weekly Challenge Recap - {{period}}",
+        "value_type": "string",
+        "category": "notifications",
+        "description": "Subject template for the weekly challenge recap email.",
+    },
+    {
+        "key": "email_template_challenge_weekly_body",
+        "value": "<h2>Your week in Fryday</h2><p>Hello {{recipient_name}},</p><p>You earned <strong>{{xp}} XP</strong> (Level {{level}} - {{level_title}}) with a <strong>{{streak}}-day streak</strong>.</p><p>Missions completed: <strong>{{missions_completed}} / {{missions_total}}</strong></p><p>Top team this week: <strong>{{top_team}}</strong></p><p style='color:#666'>- Fryday</p>",
+        "value_type": "string",
+        "category": "notifications",
+        "description": "HTML body template for the weekly challenge recap. Placeholders: {{recipient_name}}, {{period}}, {{xp}}, {{level}}, {{level_title}}, {{streak}}, {{missions_completed}}, {{missions_total}}, {{top_team}}.",
     },
     # ---- Smart Assist ----
     {
@@ -817,6 +881,8 @@ def get_category_from_key(key: str) -> str:
 
     if key in secret_keys:
         return "data_sources"
+    if key in {"org_timezone", "org_address", "org_phone", "org_email", "holiday_calendar"}:
+        return "organization"
     if key in scoring:
         return "scoring_weights"
     if key in hr_rules:
@@ -842,9 +908,40 @@ def get_category_from_key(key: str) -> str:
     return "general"
 
 
+_NUMERIC_SETTING_KEYS = (
+    "hr_weight_pct",
+    "pmo_weight_pct",
+    "hr_attendance_weight",
+    "hr_punctuality_weight",
+    "hr_compliance_weight",
+    "pmo_scrum_weight",
+    "pmo_eod_weight",
+    "pmo_delivery_weight",
+    "auto_approve_threshold",
+    "session_timeout_minutes",
+    "password_min_length",
+    "max_login_attempts",
+    "lockout_duration_minutes",
+    "backup_retention_days",
+    "challenge_target_pct",
+    "challenge_daily_xp_cap",
+    "challenge_backdate_days",
+)
+
+
 def validate_settings_update(settings_map: dict[str, str]) -> list[str]:
     """Return list of validation error messages. Empty list = valid."""
     errors: list[str] = []
+
+    # 0. Every numeric setting must actually be a number (never a 500).
+    for key in _NUMERIC_SETTING_KEYS:
+        if key in settings_map:
+            try:
+                float(settings_map[key])
+            except (TypeError, ValueError):
+                errors.append(f"{key} must be a number.")
+    if errors:
+        return errors
 
     # 1. HR and PMO weights must sum to 100
     hr_w = float(settings_map.get("hr_weight_pct", "40"))

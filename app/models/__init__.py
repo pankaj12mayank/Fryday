@@ -1,5 +1,7 @@
 """Export all ORM models for SQLAlchemy and Alembic autodiscovery."""
 
+from app.models.ai import AiProvider
+from app.models.challenges import Badge, ChallengeCatalog, ChallengeInstance, Kudos, UserBadge, UserStats, XpEvent
 from app.models.employee import Employee
 from app.models.evaluation import (
     DailyPerformanceRecord,
@@ -32,8 +34,12 @@ from app.models.uploads import EodSubmission, HrmsAttendanceRecord, ScrumEntry, 
 from app.models.user import User, UserSession
 
 __all__ = [
+    "AiProvider",
     "AuditLog",
+    "Badge",
     "Blocker",
+    "ChallengeCatalog",
+    "ChallengeInstance",
     "DailyPerformanceRecord",
     "DeliveryRecord",
     "Department",
@@ -47,6 +53,7 @@ __all__ = [
     "HrPerformanceCriterion",
     "HrmsAttendanceRecord",
     "JobRun",
+    "Kudos",
     "LeaveRecord",
     "MonthlyEvaluation",
     "Notification",
@@ -62,5 +69,8 @@ __all__ = [
     "Task",
     "UploadBatch",
     "User",
+    "UserBadge",
     "UserSession",
+    "UserStats",
+    "XpEvent",
 ]

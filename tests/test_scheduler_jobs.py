@@ -24,8 +24,8 @@ def test_default_scheduled_jobs_created(test_env):
     with SessionLocal() as db:
         jobs = db.query(ScheduledJob).all()
         names = {job.name for job in jobs}
-        assert names == {"daily_pulse", "morning_digest", "monthly_generation", "nightly_backup"}
-        assert len(jobs) == 4
+        assert names == {"daily_pulse", "morning_digest", "monthly_generation", "nightly_backup", "challenge_refresh", "challenge_weekly_digest"}
+        assert len(jobs) == 6
         assert all(job.enabled for job in jobs)
 
 

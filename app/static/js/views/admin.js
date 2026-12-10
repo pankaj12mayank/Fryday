@@ -22,6 +22,7 @@ const CONFIG_TABS = [
   ["organization", "Organization"],
   ["users_scope", "Users and Scope"],
   ["weights", "Scoring"],
+  ["challenges", "Challenges"],
   ["attendance", "Attendance Rules"],
   ["auto_app", "Auto-Approval Rules"],
   ["data_sources", "Data Sources"],
@@ -36,14 +37,15 @@ const CONFIG_TABS = [
 
 // Map tab ids to the setting keys they display
 const TAB_KEYS = {
-  organization: ["app_name", "org_timezone", "org_address", "org_phone", "org_email"],
+  organization: ["app_name", "org_timezone", "org_address", "org_phone", "org_email", "holiday_calendar"],
   users_scope: ["user_default_role", "pm_scoping_mode", "hr_default_scope"],
   weights: ["hr_weight_pct", "pmo_weight_pct", "hr_attendance_weight", "hr_punctuality_weight", "hr_compliance_weight", "pmo_scrum_weight", "pmo_eod_weight", "pmo_delivery_weight", "blocker_penalty_points"],
+  challenges: ["challenge_enabled", "challenge_target_pct", "challenge_daily_xp_cap", "challenge_eod_cutoff", "challenge_backdate_days", "challenge_leaderboard_enabled"],
   attendance: ["standard_checkin_time", "late_grace_minutes", "working_days"],
   auto_app: ["auto_approve_enabled", "auto_approve_threshold"],
   data_sources: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "drive_client_id", "drive_client_secret", "drive_folder_id", "email_inbox_host", "email_inbox_port", "email_inbox_user", "email_inbox_password"],
   schedules: ["backup_schedule_cron"],
-  notifications: ["notification_email_enabled", "notification_slack_enabled", "slack_webhook_url", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "email_template_daily_digest_subject", "email_template_daily_digest_body", "email_template_report_subject", "email_template_report_body"],
+  notifications: ["notification_email_enabled", "notification_slack_enabled", "slack_webhook_url", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "email_template_daily_digest_subject", "email_template_daily_digest_body", "email_template_report_subject", "email_template_report_body", "email_template_challenge_weekly_subject", "email_template_challenge_weekly_body"],
   smart_assist: ["smart_assist_enabled", "smart_assist_provider", "smart_assist_api_key", "smart_assist_model"],
   mcp: ["mcp_enabled", "mcp_endpoint", "mcp_token"],
   data_backup: ["backup_retention_days"],
@@ -69,10 +71,19 @@ const TEST_CONNECTABLE = {
 
 const MASKED_SECRET = "••••••••";
 
+// Keys rendered by dedicated cards instead of the generic settings table.
+const CUSTOM_SETTING_KEYS = {
+  smart_assist: ["smart_assist_provider", "smart_assist_api_key", "smart_assist_model"],
+  data_sources: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from"],
+  notifications: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from"],
+};
+
 export async function renderConfigCenterView(container, { user }) {
   const canEditSettings = isSuperAdmin(user) || isPM(user);
   let activeTab = "weights";
   let items = [];
+  let aiProviders = [];
+  let aiLoaded = false;
 
   async function load() {
     container.innerHTML = skeletonHtml(5);
@@ -87,7 +98,8 @@ export async function renderConfigCenterView(container, { user }) {
 
   function renderTabPanelContent() {
     const keys = TAB_KEYS[activeTab] || [];
-    const relevant = keys.map((k) => items.find((s) => s.key === k)).filter(Boolean);
+    const hidden = CUSTOM_SETTING_KEYS[activeTab] || [];
+    const relevant = keys.filter((k) => !hidden.includes(k)).map((k) => items.find((s) => s.key === k)).filter(Boolean);
     // Smart Assist drives an LLM provider + paid API usage → Super Admin only.
     const editable = activeTab === "smart_assist" ? isSuperAdmin(user) : canEditSettings;
 
@@ -96,10 +108,16 @@ export async function renderConfigCenterView(container, { user }) {
       const isSecret = s.is_secret === true;
       const isRisky = s.is_risky === true;
       const inputType = isSecret ? "password" : "text";
+      const fieldId = `cfg-${esc(s.key)}`;
       const valueInput = isBool
         ? `<button type="button" class="sw ${s.value === "true" ? "on" : ""} cfg-sw" data-key="${esc(s.key)}" ${editable ? "" : "disabled"} aria-pressed="${s.value === "true"}"></button>
            <input type="hidden" name="setting_${esc(s.key)}" value="${esc(s.value)}" />`
-        : `<input name="setting_${esc(s.key)}" type="${inputType}" value="${esc(isSecret && s.value ? MASKED_SECRET : s.value)}" ${editable ? "" : "disabled"} />`;
+        : isSecret
+          ? `<div class="pw">
+               <input id="${fieldId}" name="setting_${esc(s.key)}" type="${inputType}" value="${esc(s.value ? MASKED_SECRET : "")}" ${editable ? "" : "disabled"} />
+               <button type="button" class="cfg-eye" data-target="${fieldId}" aria-label="Show or hide value">👁</button>
+             </div>`
+          : `<input name="setting_${esc(s.key)}" type="${inputType}" value="${esc(s.value)}" ${editable ? "" : "disabled"} />`;
 
       const testBtn = editable && TEST_CONNECTABLE[s.key]
         ? `<button type="button" class="btn btn-sm cfg-test-connect" data-source="${esc(TEST_CONNECTABLE[s.key])}" style="margin-left:6px;">Test Connection</button>`
@@ -120,7 +138,15 @@ export async function renderConfigCenterView(container, { user }) {
       ? `<div class="alert alert-in mb">Test Connections available: ${testSources.map((s) => esc(s)).join(", ")}. Use the buttons above after saving credentials.</div>`
       : "";
 
+    const customHtml =
+      activeTab === "smart_assist"
+        ? aiPanelHtml()
+        : activeTab === "data_sources" || activeTab === "notifications"
+          ? smtpCardHtml()
+          : "";
+
     return `
+      ${customHtml}
       <div class="alert mb">HR Weight (%) + PMO Weight (%) must sum to exactly <strong>100%</strong>. Daily HR sub-weights (attendance + punctuality + compliance) must sum to 100%. Daily PMO sub-weights (scrum + EOD + delivery) must sum to 100%.</div>
       ${testHeader}
       <form id="cfg-form" class="form-stack">
@@ -135,8 +161,371 @@ export async function renderConfigCenterView(container, { user }) {
     `;
   }
 
-  function renderTfaCardHtml() {
-    if (activeTab !== "security") return "";
+  async function reloadAiProviders() {
+    const res = await apiFetch("/api/ai/providers");
+    aiProviders = res.providers || [];
+    aiLoaded = true;
+  }
+
+  function refreshPanel() {
+    const panel = container.querySelector("#cfg-panel");
+    if (panel) panel.innerHTML = renderTabPanelContent();
+    bindPanelHandlers();
+  }
+
+  /* ---------- SMTP card ---------- */
+  function smtpCardHtml() {
+    const map = Object.fromEntries(items.map((s) => [s.key, s]));
+    const val = (key) => map[key]?.value ?? "";
+    const hasStoredPassword = val("smtp_password") === MASKED_SECRET;
+    const configured = Boolean(val("smtp_host") && val("smtp_user") && hasStoredPassword);
+    const editable = canEditSettings;
+    return `
+      <div class="glass card-pad mb" id="smtp-card">
+        <div class="card-hd">
+          <h3 style="margin:0;">Email / SMTP</h3>
+          <span class="tag ${configured ? "ok" : "wr"}">${configured ? "Configured" : "Not configured"}</span>
+        </div>
+        <p class="mu" style="font-size:12.5px;margin-top:0;">Used for digests, reports and the weekly challenge recap.</p>
+        <form id="smtp-form" class="form-stack">
+          <div class="form-row">
+            <div class="form-group"><label>SMTP host</label><input name="smtp_host" required value="${esc(val("smtp_host"))}" placeholder="smtp.gmail.com" ${editable ? "" : "disabled"} /></div>
+            <div class="form-group"><label>Port</label><input name="smtp_port" required value="${esc(val("smtp_port"))}" placeholder="587" ${editable ? "" : "disabled"} /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Username</label><input name="smtp_user" required value="${esc(val("smtp_user"))}" placeholder="no-reply@company.com" ${editable ? "" : "disabled"} /></div>
+            <div class="form-group"><label>From address</label><input name="smtp_from" required value="${esc(val("smtp_from"))}" placeholder="no-reply@company.com" ${editable ? "" : "disabled"} /></div>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <div class="pw">
+              <input name="smtp_password" type="password" autocomplete="off" value="${hasStoredPassword ? MASKED_SECRET : ""}" placeholder="${hasStoredPassword ? "Stored - leave blank to keep" : "Enter SMTP password"}" ${editable ? "" : "disabled"} />
+              <button type="button" id="smtp-eye" aria-label="Show or hide password">👁</button>
+            </div>
+          </div>
+          ${
+            editable
+              ? `<div class="btn-group">
+                   <button type="submit" class="btn pri">Save SMTP</button>
+                   <button type="button" class="btn" id="smtp-test">Test connection</button>
+                 </div>`
+              : `<div class="alert">Read-only for ${esc(isHR(user) ? "HR" : user.role)}.</div>`
+          }
+          <div id="smtp-status" class="mu" style="font-size:12.5px;"></div>
+        </form>
+      </div>`;
+  }
+
+  async function saveSmtp() {
+    const form = container.querySelector("#smtp-form");
+    if (!form) return false;
+    const fd = new FormData(form);
+    const current = Object.fromEntries(items.map((s) => [s.key, s.value]));
+    const payload = {};
+    for (const key of ["smtp_host", "smtp_port", "smtp_user", "smtp_from"]) {
+      const value = String(fd.get(key) || "").trim();
+      if (!value) {
+        toast(`${key.replace("smtp_", "SMTP ")} is required.`, "er");
+        return false;
+      }
+      if (value !== String(current[key] ?? "")) payload[key] = value;
+    }
+    const password = String(fd.get("smtp_password") || "");
+    if (password && password !== MASKED_SECRET && password !== current.smtp_password) {
+      payload.smtp_password = password;
+    }
+    if (current.smtp_password !== MASKED_SECRET && !payload.smtp_password) {
+      toast("SMTP password is required.", "er");
+      return false;
+    }
+    if (!Object.keys(payload).length) {
+      toast("No SMTP changes to save.", "in");
+      return true;
+    }
+    try {
+      items = await withLoader(() => apiFetch("/api/settings", { method: "PUT", body: { settings: payload } }));
+      toast(`${Object.keys(payload).length} SMTP setting(s) saved.`, "ok");
+      refreshPanel();
+      return true;
+    } catch (err) {
+      toast(err.message, "er");
+      return false;
+    }
+  }
+
+  function bindSmtpHandlers() {
+    const form = container.querySelector("#smtp-form");
+    if (!form) return;
+    const password = form.querySelector('input[name="smtp_password"]');
+    form.querySelector("#smtp-eye")?.addEventListener("click", () => {
+      if (password) password.type = password.type === "password" ? "text" : "password";
+    });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      await saveSmtp();
+    });
+    form.querySelector("#smtp-test")?.addEventListener("click", async () => {
+      const saved = await saveSmtp();
+      if (!saved) return;
+      try {
+        const res = await apiFetch("/api/config-center/test-connection", { method: "POST", body: { source: "smtp" } });
+        toast(res.message, res.success ? "ok" : "er");
+        const statusEl = container.querySelector("#smtp-status");
+        if (statusEl) {
+          statusEl.textContent = res.message;
+          statusEl.style.color = res.success ? "var(--ok)" : "var(--er)";
+        }
+      } catch (err) {
+        toast(err.message, "er");
+      }
+    });
+  }
+
+  /* ---------- AI provider manager ---------- */
+  function aiCardHtml(provider) {
+    const canManage = isSuperAdmin(user);
+    return `<div class="glass card-pad mb" style="box-shadow:none;">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;">
+        <div style="min-width:0;">
+          <strong>${esc(provider.name)}</strong>
+          <span class="tag ${provider.is_active ? "ok" : "ne"}">${provider.is_active ? "Active" : "Inactive"}</span>
+          ${provider.last_used_at ? `<span class="mu" style="font-size:11.5px;">last used ${esc(String(provider.last_used_at).slice(0, 16).replace("T", " "))}</span>` : ""}
+          <div class="mu" style="font-size:12px;margin-top:2px;">${esc(provider.base_url)} · model: <strong>${esc(provider.model)}</strong> · key: ${esc(provider.api_key_masked || "not set")}</div>
+        </div>
+        ${
+          canManage
+            ? `<div class="btn-group">
+                 <button type="button" class="btn btn-sm ai-edit" data-id="${provider.id}">Edit</button>
+                 <button type="button" class="btn btn-sm ai-toggle" data-id="${provider.id}" data-active="${provider.is_active}">${provider.is_active ? "Deactivate" : "Activate"}</button>
+                 <button type="button" class="btn btn-sm dg ai-delete" data-id="${provider.id}">Delete</button>
+               </div>`
+            : ""
+        }
+      </div>
+    </div>`;
+  }
+
+  function aiPanelHtml() {
+    const canManage = isSuperAdmin(user);
+    return `
+      <div class="glass card-pad mb" id="ai-panel">
+        <div class="card-hd">
+          <h3 style="margin:0;">AI Providers <span class="mu" style="font-size:13px;">(${aiProviders.length}/5)</span></h3>
+          <div class="btn-group">
+            <button type="button" class="btn btn-sm" id="ai-refresh">Refresh</button>
+            ${canManage ? `<button type="button" class="btn pri btn-sm" id="ai-add" ${aiProviders.length >= 5 ? "disabled" : ""}>+ Add provider</button>` : ""}
+          </div>
+        </div>
+        <div class="alert alert-in mb" style="font-size:12.5px;">
+          Active providers rotate in round-robin order. Keys are encrypted at rest and never sent back to the browser.
+        </div>
+        <div id="ai-provider-list">
+          ${aiProviders.length ? aiProviders.map(aiCardHtml).join("") : `<div class="mu">No AI provider configured yet.</div>`}
+        </div>
+        <div id="ai-form-slot"></div>
+      </div>`;
+  }
+
+  function aiFormHtml(provider) {
+    const editing = Boolean(provider);
+    return `
+      <form id="ai-form" class="form-stack glass card-pad" data-id="${provider?.id ?? ""}" style="margin-top:10px;">
+        <h3 style="margin-top:0;">${editing ? `Edit ${esc(provider.name)}` : "Add AI provider"}</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Provider name *</label>
+            <input name="name" required maxlength="120" value="${esc(provider?.name || "")}" placeholder="OpenAI, Groq, Local…" />
+          </div>
+          <div class="form-group">
+            <label>Base URL *</label>
+            <input name="base_url" required value="${esc(provider?.base_url || "")}" placeholder="https://api.openai.com/v1" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>API key ${editing ? "" : "*"}</label>
+          <div class="pw">
+            <input name="api_key" type="password" autocomplete="off" placeholder="${editing ? "Leave blank to keep the stored key" : "sk-…"}" />
+            <button type="button" id="ai-eye" aria-label="Show or hide key">👁</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Model *</label>
+          <div class="row" style="align-items:center;">
+            <input name="model" required list="ai-model-list" value="${esc(provider?.model || "")}" placeholder="gpt-4o-mini" style="flex:1;min-width:180px;" />
+            <button type="button" class="btn" id="ai-fetch-models">Fetch models</button>
+          </div>
+          <datalist id="ai-model-list"></datalist>
+          <div id="ai-form-status" class="mu" style="font-size:12px;margin-top:4px;"></div>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn pri">Save &amp; activate</button>
+          <button type="button" class="btn" id="ai-test">Test connection</button>
+          <button type="button" class="btn" id="ai-cancel">Cancel</button>
+        </div>
+      </form>`;
+  }
+
+  function showAiForm(provider) {
+    const slot = container.querySelector("#ai-form-slot");
+    if (!slot) return;
+    slot.innerHTML = aiFormHtml(provider);
+    bindAiForm();
+    slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function bindAiForm() {
+    const form = container.querySelector("#ai-form");
+    if (!form) return;
+    const providerId = form.dataset.id ? Number(form.dataset.id) : null;
+    const statusEl = form.querySelector("#ai-form-status");
+    const keyInput = form.querySelector('input[name="api_key"]');
+    const setStatus = (message, ok) => {
+      if (!statusEl) return;
+      statusEl.textContent = message;
+      statusEl.style.color = ok ? "var(--ok)" : "var(--er)";
+    };
+    const probePayload = () => {
+      const fd = new FormData(form);
+      return {
+        base_url: String(fd.get("base_url") || "").trim(),
+        api_key: String(fd.get("api_key") || "").trim() || null,
+        provider_id: providerId,
+        model: String(fd.get("model") || "").trim() || null,
+      };
+    };
+
+    form.querySelector("#ai-eye")?.addEventListener("click", () => {
+      if (keyInput) keyInput.type = keyInput.type === "password" ? "text" : "password";
+    });
+
+    form.querySelector("#ai-fetch-models")?.addEventListener("click", async () => {
+      const payload = probePayload();
+      if (!payload.base_url) {
+        setStatus("Base URL is required.", false);
+        return;
+      }
+      setStatus("Fetching models…", true);
+      try {
+        const res = await apiFetch("/api/ai/providers/fetch-models", { method: "POST", body: payload });
+        const list = form.querySelector("#ai-model-list");
+        list.innerHTML = res.models.map((m) => `<option value="${esc(m)}"></option>`).join("");
+        setStatus(res.models.length ? `${res.models.length} model(s) fetched. Pick one from the list.` : "Provider returned no models.", true);
+      } catch (err) {
+        setStatus(err.message, false);
+        toast(err.message, "er");
+      }
+    });
+
+    form.querySelector("#ai-test")?.addEventListener("click", async () => {
+      const payload = probePayload();
+      if (!payload.base_url) {
+        setStatus("Base URL is required.", false);
+        return;
+      }
+      setStatus("Testing provider…", true);
+      try {
+        const res = await apiFetch("/api/ai/providers/test", { method: "POST", body: payload });
+        setStatus(res.message, res.success);
+        toast(res.message, res.success ? "ok" : "er");
+      } catch (err) {
+        setStatus(err.message, false);
+        toast(err.message, "er");
+      }
+    });
+
+    form.querySelector("#ai-cancel")?.addEventListener("click", () => form.remove());
+
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const name = String(fd.get("name") || "").trim();
+      const baseUrl = String(fd.get("base_url") || "").trim();
+      const model = String(fd.get("model") || "").trim();
+      const apiKey = String(fd.get("api_key") || "").trim();
+      if (!name || !baseUrl || !model) {
+        setStatus("Provider name, Base URL and Model are required.", false);
+        return;
+      }
+      if (!providerId && !apiKey) {
+        setStatus("API key is required for a new provider.", false);
+        return;
+      }
+      try {
+        if (providerId) {
+          await apiFetch(`/api/ai/providers/${providerId}`, {
+            method: "PATCH",
+            body: { name, base_url: baseUrl, model, api_key: apiKey || null, is_active: true },
+          });
+        } else {
+          await apiFetch("/api/ai/providers", {
+            method: "POST",
+            body: { name, base_url: baseUrl, model, api_key: apiKey, is_active: true },
+          });
+        }
+        await reloadAiProviders();
+        toast(providerId ? "Provider saved and activated." : "Provider added and activated.", "ok");
+        refreshPanel();
+      } catch (err) {
+        setStatus(err.message, false);
+        toast(err.message, "er");
+      }
+    });
+  }
+
+  function bindAiHandlers() {
+    const panel = container.querySelector("#ai-panel");
+    if (!panel) return;
+    panel.querySelector("#ai-refresh")?.addEventListener("click", async () => {
+      try {
+        await reloadAiProviders();
+        refreshPanel();
+      } catch (err) {
+        toast(err.message, "er");
+      }
+    });
+    panel.querySelector("#ai-add")?.addEventListener("click", () => showAiForm(null));
+    panel.querySelectorAll(".ai-edit").forEach((btn) => {
+      btn.onclick = () => showAiForm(aiProviders.find((p) => p.id === Number(btn.dataset.id)) || null);
+    });
+    panel.querySelectorAll(".ai-toggle").forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await apiFetch(`/api/ai/providers/${btn.dataset.id}`, {
+            method: "PATCH",
+            body: { is_active: btn.dataset.active !== "true" },
+          });
+          await reloadAiProviders();
+          refreshPanel();
+          toast("Provider updated.", "ok");
+        } catch (err) {
+          toast(err.message, "er");
+        }
+      };
+    });
+    panel.querySelectorAll(".ai-delete").forEach((btn) => {
+      btn.onclick = () => {
+        const provider = aiProviders.find((p) => p.id === Number(btn.dataset.id));
+        confirmBox(
+          "Delete AI provider?",
+          `"${provider?.name || "Provider"}" will be removed from the rotation.`,
+          async () => {
+            try {
+              await apiFetch(`/api/ai/providers/${btn.dataset.id}`, { method: "DELETE" });
+              await reloadAiProviders();
+              refreshPanel();
+              toast("Provider deleted.", "ok");
+            } catch (err) {
+              toast(err.message, "er");
+            }
+          },
+          true
+        );
+      };
+    });
+    bindAiForm();
+  }
+
+  function renderTfaCardHtml() {    if (activeTab !== "security") return "";
     return `
       <div class="glass card-pad mb" id="tfa-card">
            <div class="card-hd">
@@ -164,8 +553,15 @@ export async function renderConfigCenterView(container, { user }) {
     `;
 
     container.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         activeTab = btn.dataset.tab;
+        if (activeTab === "smart_assist" && !aiLoaded) {
+          try {
+            await reloadAiProviders();
+          } catch (err) {
+            toast(err.message, "er");
+          }
+        }
         const panel = container.querySelector("#cfg-panel");
         if (panel) panel.innerHTML = renderTabPanelContent();
         bindPanelHandlers();
@@ -226,6 +622,16 @@ export async function renderConfigCenterView(container, { user }) {
       });
     });
 
+    container.querySelectorAll(".cfg-eye").forEach((btn) => {
+      btn.onclick = () => {
+        const input = document.getElementById(btn.dataset.target);
+        if (input) input.type = input.type === "password" ? "text" : "password";
+      };
+    });
+
+    bindSmtpHandlers();
+    bindAiHandlers();
+
     const form = container.querySelector("#cfg-form");
     if (form) {
       form.addEventListener("submit", async (ev) => {
@@ -236,15 +642,24 @@ export async function renderConfigCenterView(container, { user }) {
         for (const s of items) {
           if (!fd.has(`setting_${s.key}`)) continue;
           const raw = String(fd.get(`setting_${s.key}`));
-          // Never send masked placeholder values back — they would overwrite the encrypted secret
-          if (s.is_secret && raw === MASKED_SECRET) continue;
-          payload[s.key] = raw;
+          if (s.is_secret) {
+            // Never send masked placeholders or blanks back for stored secrets.
+            if (raw === MASKED_SECRET || raw === "") continue;
+            payload[s.key] = raw;
+          } else if (raw !== String(s.value ?? "")) {
+            payload[s.key] = raw;
+          }
+        }
+        const changeCount = Object.keys(payload).length;
+        if (!changeCount) {
+          toast("No changes to save.", "in");
+          return;
         }
         const riskyKeys = items.filter((s) => payload[s.key] !== undefined && s.is_risky).map((s) => s.key);
         const doSave = async () => {
           try {
             items = await withLoader(() => apiFetch("/api/settings", { method: "PUT", body: { settings: payload } }));
-            toast("System settings saved.", "ok");
+            toast(`${changeCount} setting(s) saved.`, "ok");
             render();
           } catch (err) {
             toast(err.message, "er");
@@ -373,7 +788,7 @@ export async function renderSmartAssistView(container, { navigate }) {
 
   container.innerHTML = `
     <div class="alert alert-wr mb">
-      <strong>Smart Assist Status:</strong> Live LLM chat requires an API key configured in Config Center → Smart Assist. Below is Fryday's deterministic Morning Briefing built from live database evidence.
+      <strong>Smart Assist:</strong> configure one or more AI providers in Config Center → Smart Assist (up to 5, round-robin). Without an active provider, Ask Fryday below will explain what is missing. The deterministic Morning Briefing stays available from live database evidence.
     </div>
     ${loadErr ? errorState(loadErr) : ""}
     <div class="grid">
@@ -404,17 +819,19 @@ export async function renderSmartAssistView(container, { navigate }) {
       </div>
       <div class="glass card-pad">
         <div class="card-hd">
-          <h3>Ask Fryday (Preview)</h3>
-          <span class="tag wr">Awaiting LLM Backend</span>
+          <h3>Ask Fryday</h3>
+          <span class="tag ok">Round-robin AI</span>
         </div>
-        <p class="mu" style="font-size:13px">Conversational NLQ requires an API key in Config Center → Smart Assist. Deterministic <code>[DRAFT]</code> evidence auto-fill is active inside HR &amp; PMO evaluation drawers.</p>
-        <div class="form-stack">
-          <input type="text" disabled value="Ask Fryday natural language queries coming soon..." />
-          <div class="row">
+        <p class="mu" style="font-size:13px">Uses aggregate, read-only context. Fryday never changes data from here.</p>
+        <form id="sa-ask-form" class="form-stack">
+          <input name="question" type="text" minlength="3" maxlength="1000" placeholder="e.g. What should I focus on today?" required />
+          <div class="btn-group">
+            <button type="submit" class="btn pri btn-sm">Ask</button>
             <button type="button" class="btn btn-sm" id="sa-go-hr">Try Factual [DRAFT] in HR Eval</button>
             <button type="button" class="btn btn-sm" id="sa-go-pmo">Try Factual [DRAFT] in PMO Eval</button>
           </div>
-        </div>
+        </form>
+        <div id="sa-answer" class="mu" style="font-size:13px;margin-top:8px;"></div>
       </div>
     </div>
   `;
@@ -422,6 +839,19 @@ export async function renderSmartAssistView(container, { navigate }) {
   document.getElementById("sa-open-cockpit")?.addEventListener("click", () => navigate("daily_monitor"));
   document.getElementById("sa-go-hr")?.addEventListener("click", () => navigate("hr_evaluations"));
   document.getElementById("sa-go-pmo")?.addEventListener("click", () => navigate("pmo_evaluations"));
+  document.getElementById("sa-ask-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const question = String(new FormData(ev.target).get("question") || "").trim();
+    const box = document.getElementById("sa-answer");
+    if (!question || !box) return;
+    box.textContent = "Thinking…";
+    try {
+      const res = await apiFetch("/api/ai/ask", { method: "POST", body: { question } });
+      box.innerHTML = `<div class="ev-box"><strong>${esc(res.provider)}</strong> <span class="mu">(${esc(res.model)})</span><div>${esc(res.answer)}</div></div>`;
+    } catch (err) {
+      box.innerHTML = `<span class="tag wr">${esc(err.message)}</span>`;
+    }
+  });
   tilt(container);
   countUp(container);
 }

@@ -22,6 +22,7 @@ from app.services.backup_service import (
     resolve_backup_path,
     restore_database_backup,
 )
+from app.services.challenge_service import record_event, record_repeatable_event
 from app.services.settings_service import ensure_defaults, mask_secret_values
 from app.services.config_center_service import apply_settings
 
@@ -107,6 +108,7 @@ def trigger_backup(
         request=request,
     )
     db.commit()
+    record_event(db, current_user, "backup_verified", "database_backup", 0)
     return info
 
 
@@ -183,4 +185,5 @@ def update_settings(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result["errors"])
 
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "system_settings")
     return db.query(SystemSetting).order_by(SystemSetting.category, SystemSetting.key).all()

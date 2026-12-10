@@ -371,3 +371,22 @@ def test_employee_role_self_service_access_and_permissions(test_env):
     assert client.get(f"/api/dashboards/employee/{e1['id']}", headers=emp_h).status_code == 200
     assert client.get(f"/api/dashboards/employee/{e2['id']}", headers=emp_h).status_code == 403
     assert client.get(f"/api/reports/dossier?employee_id={e2['id']}", headers=emp_h).status_code == 403
+
+    # Employee can submit their own EOD (defaults to the linked profile)...
+    own_eod = client.post(
+        "/api/uploads/eod-single",
+        headers=emp_h,
+        json={"eod_date": "2026-12-10", "completed_tasks": "Finished onboarding tasks"},
+    )
+    assert own_eod.status_code == 201, own_eod.text
+    assert own_eod.json()["employee_id"] == e1["id"]
+    # ...but never for somebody else.
+    other_eod = client.post(
+        "/api/uploads/eod-single",
+        headers=emp_h,
+        json={"employee_id": e2["id"], "eod_date": "2026-12-10", "completed_tasks": "Not mine"},
+    )
+    assert other_eod.status_code == 403
+    # The EOD list stays scoped to the employee's own records.
+    own_eods = client.get("/api/uploads/eod", headers=emp_h).json()
+    assert own_eods and all(r["employee_id"] == e1["id"] for r in own_eods)

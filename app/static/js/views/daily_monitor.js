@@ -31,13 +31,14 @@ const EXCEPTION_TABS = [
   ["scrum_vs_eod_mismatches", "Scrum vs EOD Mismatches"],
 ];
 
-export async function renderDailyMonitorView(container, { user }) {
+export async function renderDailyMonitorView(container, { user, params }) {
   let targetDate = todayIso();
   let projectName = "";
   let employeeId = "";
   let department = "";
   let statusFilter = "exceptions_only";
-  let activeExcTab = "missing_eod";
+  let activeExcTab =
+    params?.tab && EXCEPTION_TABS.some(([key]) => key === params.tab) ? params.tab : "missing_eod";
   let cockpit = null;
   let page = 1;
   let pageSize = 10;

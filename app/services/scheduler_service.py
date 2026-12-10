@@ -43,6 +43,20 @@ DEFAULT_JOBS: list[dict] = [
         "run_day_of_month": None,
         "enabled": True,
     },
+    {
+        "name": "challenge_refresh",
+        "job_type": "challenge_refresh",
+        "schedule_cron": "30 0 * * *",
+        "run_day_of_month": None,
+        "enabled": True,
+    },
+    {
+        "name": "challenge_weekly_digest",
+        "job_type": "challenge_weekly_digest",
+        "schedule_cron": "0 9 * * 1",
+        "run_day_of_month": None,
+        "enabled": True,
+    },
 ]
 
 _JOB_HANDLERS: dict[str, JobHandler] = {}
@@ -105,9 +119,21 @@ def _register_default_handlers() -> None:
                 errors.append(f"{r}:{type(e).__name__}")
         return {"message": "Morning digest executed.", "sent": sent, "recipients": len(recipients), "errors": errors[:10]}
 
+    def _run_challenge_refresh(db: Session) -> dict:
+        from app.services.challenge_service import refresh_all_challenges
+
+        return refresh_all_challenges(db)
+
+    def _run_challenge_weekly_digest(db: Session) -> dict:
+        from app.services.challenge_service import send_weekly_digests
+
+        return send_weekly_digests(db)
+
     register_job_handler("nightly_backup", _run_nightly_backup)
     register_job_handler("daily_pulse", _run_daily_pulse)
     register_job_handler("morning_digest", _run_morning_digest)
+    register_job_handler("challenge_refresh", _run_challenge_refresh)
+    register_job_handler("challenge_weekly_digest", _run_challenge_weekly_digest)
 
 
 _register_default_handlers()

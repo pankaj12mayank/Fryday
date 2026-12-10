@@ -25,6 +25,7 @@ from app.models.organization import EmployeeProjectAssignment, Project
 from app.models.task import Task
 from app.models.uploads import EodSubmission, HrmsAttendanceRecord, ScrumEntry, UploadBatch
 from app.models.user import User
+from app.services.challenge_service import record_event
 from app.schemas.evaluation import (
     ApprovalDecisionRequest,
     DailyComputeRequest,
@@ -484,6 +485,8 @@ def decide_hr_evaluation(
     )
     db.commit()
     db.refresh(ev)
+    if ev.approval_status == "approved":
+        record_event(db, current_user, "hr_evaluation_submitted", "hr_evaluation", ev.id)
     return _hr_to_out(ev, _emps_map(db), _users_map(db))
 
 
@@ -829,6 +832,8 @@ def decide_pmo_evaluation(
     )
     db.commit()
     db.refresh(ev)
+    if ev.approval_status == "approved":
+        record_event(db, current_user, "pmo_evaluation_submitted", "pmo_evaluation", ev.id)
     return _pmo_to_out(ev, _emps_map(db), _users_map(db))
 
 
@@ -1329,6 +1334,7 @@ def review_daily_hr(
         request=request,
     )
     db.commit()
+    record_event(db, current_user, "daily_reviewed", "daily_record", rec.id)
     return {"message": "HR daily review saved.", "hr_approval_status": rec.hr_approval_status}
 
 
@@ -1360,6 +1366,7 @@ def review_daily_pmo(
         request=request,
     )
     db.commit()
+    record_event(db, current_user, "daily_reviewed", "daily_record", rec.id)
     return {"message": "PMO daily review saved.", "pmo_approval_status": rec.pmo_approval_status}
 
 
@@ -1407,6 +1414,8 @@ def bulk_approve_clean_daily(
         request=request,
     )
     db.commit()
+    if approved_count:
+        record_event(db, current_user, "daily_reviewed", "daily_bulk", 0)
     return {"approved_count": approved_count, "domain": domain, "record_date": record_date.isoformat()}
 
 
@@ -1534,6 +1543,8 @@ def approve_monthly_hr(
         request=request,
     )
     db.commit()
+    if payload.decision == "approved":
+        record_event(db, current_user, "monthly_gate_approved", "monthly_hr", me.id)
     return {"message": "HR monthly decision recorded.", "status": me.status, "overall_score": me.overall_score}
 
 
@@ -1568,6 +1579,8 @@ def approve_monthly_pmo(
         request=request,
     )
     db.commit()
+    if payload.decision == "approved":
+        record_event(db, current_user, "monthly_gate_approved", "monthly_pmo", me.id)
     return {"message": "PMO monthly decision recorded.", "status": me.status, "overall_score": me.overall_score}
 
 
@@ -1602,6 +1615,8 @@ def approve_monthly_management(
         request=request,
     )
     db.commit()
+    if payload.decision == "approved":
+        record_event(db, current_user, "monthly_gate_approved", "monthly_management", me.id)
     return {
         "message": "Management monthly decision recorded.",
         "management_approval_status": me.management_approval_status,

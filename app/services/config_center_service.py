@@ -9,7 +9,7 @@ import ssl
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
-from app.core.secrets import encrypt_secret, mask_secret
+from app.core.secrets import decrypt_secret, encrypt_secret, mask_secret
 from app.models.system import SystemSetting
 from app.models.user import User
 from app.services.settings_service import (
@@ -58,7 +58,7 @@ CONFIG_TABS: dict[str, dict[str, Any]] = {
     "organization": {
         "label": "Organization",
         "keys": [
-            "app_name", "org_timezone", "org_address", "org_phone", "org_email",
+            "app_name", "org_timezone", "org_address", "org_phone", "org_email", "holiday_calendar",
         ],
     },
     "users_scope": {
@@ -74,6 +74,13 @@ CONFIG_TABS: dict[str, dict[str, Any]] = {
             "hr_attendance_weight", "hr_punctuality_weight", "hr_compliance_weight",
             "pmo_scrum_weight", "pmo_eod_weight", "pmo_delivery_weight",
             "blocker_penalty_points",
+        ],
+    },
+    "challenges": {
+        "label": "Challenges",
+        "keys": [
+            "challenge_enabled", "challenge_target_pct", "challenge_daily_xp_cap",
+            "challenge_eod_cutoff", "challenge_backdate_days", "challenge_leaderboard_enabled",
         ],
     },
     "attendance_rules": {
@@ -110,6 +117,7 @@ CONFIG_TABS: dict[str, dict[str, Any]] = {
             "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from",
             "email_template_daily_digest_subject", "email_template_daily_digest_body",
             "email_template_report_subject", "email_template_report_body",
+            "email_template_challenge_weekly_subject", "email_template_challenge_weekly_body",
         ],
         "testable": ["smtp"],
     },
@@ -231,6 +239,9 @@ def apply_settings(db: Session, updates: dict[str, str], user: User, request: An
 
     # Validate
     current_map = get_settings_map(db)
+    unknown = sorted(key for key in updates if key not in current_map)
+    if unknown:
+        return {"success": False, "errors": [f"Unknown setting key(s): {', '.join(unknown)}"]}
     str_updates: dict[str, str] = {k: (v if isinstance(v, str) else str(v)) for k, v in updates.items()}
     proposed = {**{k:(v if isinstance(v,str) else str(v)) for k,v in current_map.items()}, **str_updates}
     errors = validate_settings_update(proposed)
@@ -246,20 +257,23 @@ def apply_settings(db: Session, updates: dict[str, str], user: User, request: An
         if key in SECRET_KEYS and new_val and set(new_val) <= {"•", "*"}:
             continue
         old_val = row.value
-        # Decrypt old secret for audit comparison if needed
-        old_display = old_val
-        new_display = new_val
         if key in SECRET_KEYS:
+            changed = decrypt_secret(old_val) != (new_val or "")
             old_display = "***REDACTED***"
             new_display = "***REDACTED***"
+        else:
+            changed = old_val != (new_val or "")
+            old_display = old_val
+            new_display = new_val
+        if not changed:
+            continue
 
         # Encrypt new secret if needed
         if key in SECRET_KEYS:
-            encrypted_val = encrypt_secret(new_val) if new_val else ""
-            row.value = encrypted_val
+            row.value = encrypt_secret(new_val) if new_val else ""
             row.is_secret = True
         else:
-            row.value = new_val
+            row.value = new_val or ""
             row.is_secret = False
         row.updated_by = user.id
         row.updated_at = datetime.now(timezone.utc)

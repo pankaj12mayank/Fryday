@@ -24,13 +24,16 @@ import { renderEmployeeDashboard } from "./views/employee_dashboard.js";
 import { renderEmployeesView } from "./views/employees.js";
 import { renderHrDashboard } from "./views/hr_dashboard.js";
 import { renderHrEvaluationsView } from "./views/hr_evaluations.js";
+import { renderAdminHubView, renderEvaluateHubView } from "./views/hubs.js";
 import { renderMonthlyEvalView } from "./views/monthly_eval.js";
+import { renderMyEodView } from "./views/my_eod.js";
 import { renderOverview } from "./views/overview.js";
 import { renderPmoDashboard } from "./views/pmo_dashboard.js";
 import { renderPmoEvaluationsView } from "./views/pmo_evaluations.js";
 import { renderReportsView } from "./views/reports.js";
 import { renderTasksView } from "./views/tasks.js";
 import { renderTeamAnalyticsView } from "./views/team_analytics.js";
+import { renderTodayView } from "./views/today.js";
 import { renderUploadsView } from "./views/uploads.js";
 
 /* Map backend roles onto Fryday UI taxonomy */
@@ -53,54 +56,40 @@ export function uiRoleLabel(backendRole) {
 
 const ROLE_NAV = {
   sa: [
-    ["overview", "Dashboard", "🏠"],
-    ["daily_monitor", "Daily Cockpit", "🚨"],
-    ["employees", "Employees", "👥"],
-    ["scrum_upload", "Scrum & EOD Upload", "📄"],
-    ["hrms_upload", "HRMS Upload", "🗂️"],
-    ["tasks", "Tasks & Blockers", "📌"],
-    ["hr_evaluations", "HR Evaluation (6)", "⭐"],
-    ["pmo_evaluations", "PMO Evaluation (8)", "🎯"],
-    ["monthly_eval", "Monthly Sign-Off", "✅"],
+    ["today", "Today", "☀️"],
+    ["daily_monitor", "Cockpit", "🚨"],
+    ["employees", "People", "👥"],
+    ["uploads", "Uploads", "📄"],
+    ["tasks", "Tasks", "📌"],
+    ["evaluate", "Evaluate", "⭐"],
     ["reports", "Reports", "📊"],
-    ["team_analytics", "Team Analytics", "📈"],
-    ["smart_assist", "Smart Assist", "✨"],
-    ["mcp", "MCP Config", "🔌"],
-    ["config", "Config Center", "⚙️"],
-    ["users", "Users & Sessions", "🔐"],
-    ["audit_logs", "Audit Logs", "🧾"],
-    ["backups", "Backup & Restore", "💾"],
+    ["admin_hub", "Admin", "⚙️"],
   ],
   pm: [
-    ["pmo_dashboard", "Dashboard", "🏠"],
-    ["daily_monitor", "Delivery Cockpit", "🚨"],
-    ["employees", "Employees", "👥"],
-    ["scrum_upload", "Scrum & EOD Upload", "📄"],
-    ["tasks", "Tasks & Blockers", "📌"],
-    ["pmo_evaluations", "PMO Evaluation", "⭐"],
-    ["monthly_eval", "PM Sign-Off", "✅"],
-    ["reports", "Project Reports", "📊"],
-    ["team_analytics", "Team Analytics", "📈"],
-    ["smart_assist", "Smart Assist", "✨"],
-    ["mcp", "MCP Config", "🔌"],
-    ["config", "Config Center", "⚙️"],
-    ["users", "Users & Sessions", "🔐"],
-    ["audit_logs", "Audit Logs", "🧾"],
+    ["today", "Today", "☀️"],
+    ["daily_monitor", "Cockpit", "🚨"],
+    ["employees", "Team", "👥"],
+    ["scrum_upload", "Uploads", "📄"],
+    ["tasks", "Tasks", "📌"],
+    ["evaluate", "Evaluate", "⭐"],
+    ["reports", "Reports", "📊"],
+    ["admin_hub", "Admin", "⚙️"],
   ],
   hr: [
-    ["hr_dashboard", "Dashboard", "🏠"],
-    ["daily_monitor", "Attendance Cockpit", "🚨"],
-    ["employees", "Employee Directory", "👥"],
+    ["today", "Today", "☀️"],
+    ["daily_monitor", "Cockpit", "🚨"],
+    ["employees", "People", "👥"],
     ["hrms_upload", "HRMS Upload", "🗂️"],
-    ["hr_evaluations", "HR Evaluation", "⭐"],
-    ["monthly_eval", "HR Sign-Off", "✅"],
-    ["reports", "HR Reports", "📊"],
-    ["smart_assist", "Smart Assist", "✨"],
-    ["config", "Config Center", "⚙️"],
-    ["audit_logs", "Audit Logs", "🧾"],
+    ["evaluate", "Evaluate", "⭐"],
+    ["reports", "Reports", "📊"],
+    ["admin_hub", "Admin", "⚙️"],
   ],
   emp: [
-    ["employee_dashboard", "My Profile", "👤"],
+    ["today", "Today", "☀️"],
+    ["tasks", "My Tasks", "📌"],
+    ["my_eod", "My EOD", "📝"],
+    ["reports", "My Reports", "📊"],
+    ["employee_dashboard", "Profile", "👤"],
   ],
 };
 
@@ -132,6 +121,10 @@ const R_EMP = ["employee"];
 const R_ALL = [...R_STAFF, ...R_EMP];
 
 const VIEW_META = {
+  today: ["Today", "One screen: what needs you now", renderTodayView, R_ALL],
+  evaluate: ["Evaluate", "HR, PMO & monthly sign-off", renderEvaluateHubView, R_STAFF],
+  admin_hub: ["Admin", "Configuration, users, audit, backups & MCP", renderAdminHubView, R_STAFF],
+  my_eod: ["My EOD", "Submit and review your end-of-day updates", renderMyEodView, R_EMP],
   overview: ["Dashboard", "Messy work, sorted by Friday.", renderOverview, R_STAFF],
   hr_dashboard: ["HR Dashboard", "Attendance, punctuality, leave compliance & HR exceptions", renderHrDashboard, [...R_SA, ...R_HR]],
   pmo_dashboard: ["PMO Dashboard", "Scrum, EOD discipline, blockers & delivery tracking", renderPmoDashboard, [...R_SA, ...R_PM]],
@@ -165,12 +158,8 @@ let pending2faToken = null;
 let pending2faUser = null;
 let pending2faCsrf = null;
 
-function defaultViewFor(user) {
-  const k = uiRoleKey(user?.role);
-  if (k === "hr") return "hr_dashboard";
-  if (k === "pm") return "pmo_dashboard";
-  if (k === "emp") return "employee_dashboard";
-  return "overview";
+function defaultViewFor() {
+  return "today";
 }
 
 function showAuth() {

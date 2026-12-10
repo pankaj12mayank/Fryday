@@ -11,7 +11,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.141-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-30%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-86%20passing-brightgreen">
 </p>
 
 ---
@@ -83,6 +83,10 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 - **Daily Cockpit** with exception queues (missing EOD, late check-ins, blockers, missing scrum, etc.) and an evidence drawer.
 - **Attendance / Delivery** views tuned per role (HR vs PMO).
 
+**Stay motivated**
+- Role-aware **Challenges**: missions generated from real work, XP/levels, streaks that freeze on leave/holidays, badges, peer **kudos**, monthly **season history** and a team-level leaderboard.
+- A weekly recap email and a nightly refresh job keep progress in sync; targets scale with the configured working week (5/6/7-day) and holiday calendar, and official HR/PMO scores are never affected.
+
 **Evaluate with evidence**
 - **HR evaluation** across **6 parameters** and **PMO evaluation** across **8 parameters**, each 1–5, tied to factual evidence (attendance, leaves, tasks, EOD, blockers).
 - **Monthly sign-off** workflow with management approval, plus per-employee **PDF/Excel dossiers** and management summaries separating *Measured Data* from *Reviewer Observations*.
@@ -117,6 +121,7 @@ Fryday has **four roles**. Data visibility is enforced server-side through a sin
 | Audit logs | ✅ | ✅ | ✅ | — |
 | Backups & restore | ✅ | — | — | — |
 | MCP tokens | ✅ | ✅ | — | — |
+| Challenges, XP & streaks | ✅ | ✅ | ✅ | ✅ |
 
 **Guardrails baked into the API**
 - Only **one** `super_admin` may exist; only a `super_admin` can create another.
@@ -294,7 +299,7 @@ Runtime-tunable values (weights, grace periods, retention, etc.) are also editab
 ## API & interactive docs
 
 - Base path: **`/api`**
-- **105 paths / 127 operations** across 15 modules.
+- **121 paths / 146 operations** across 16 modules.
 - Interactive OpenAPI: **`/docs`** (Swagger UI) and **`/redoc`**; raw spec at **`/openapi.json`**.
 
 **Auth model**
@@ -316,7 +321,7 @@ Returns a JWT plus HttpOnly `Fryday_access` / `Fryday_refresh` cookies and a rea
 > curl -b cookies.txt http://127.0.0.1:8080/api/auth/me
 > ```
 
-API groups include: `auth`, `users`, `employees`, `departments`/`designations`, `projects`/`assignments`, `leaves`, `tasks`/`blockers`/`deliveries`, `uploads` (18 endpoints), `hr-evaluations`, `pmo-evaluations`, `monthly`, `dashboards`, `daily`, `reports`, `config-center`, `mcp`, `audit-logs`, `backups`, `schedules`, `system`, `health`.
+API groups include: `auth`, `users`, `employees`, `departments`/`designations`, `projects`/`assignments`, `leaves`, `tasks`/`blockers`/`deliveries`, `uploads` (18 endpoints), `hr-evaluations`, `pmo-evaluations`, `monthly`, `dashboards`, `daily`, `reports`, `config-center`, `challenges`, `ai`, `mcp`, `audit-logs`, `backups`, `schedules`, `system`, `health`.
 
 ---
 
@@ -373,7 +378,7 @@ ruff check app scripts tests           # All checks passed
 mypy app --ignore-missing-imports      # no errors
 ```
 
-- **36 tests** across 16 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, uploads & parsers, cockpit/reports, scheduler, MCP, backups, and a full QA regression.
+- **86 tests** across 19 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, uploads & parsers, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, and a full QA regression.
 - Locally the suite can use temporary SQLite for fast loops; **CI always runs it against PostgreSQL 16** via `TEST_DATABASE_URL`, so production-only behaviour is exercised too.
 - CI (`.github/workflows/ci-deploy.yml`) gates on `ruff`, `mypy`, JS syntax, and the PostgreSQL test suite on every push/PR, then builds and pushes the image on `main`.
 
@@ -418,7 +423,7 @@ app/
   main.py         # app factory, middleware, security headers, lifespan
 alembic/          # schema migrations (11 revisions)
 scripts/          # seed_users, backup_db, restore_db, worker, SSL helpers
-tests/            # pytest suite (16 modules)
+tests/            # pytest suite (19 modules)
 docs/             # API, schema, deployment, PRD, workscope, audit, screenshots
 docker-compose.yml · Dockerfile · entrypoint.sh · Caddyfile · .env.example
 ```
@@ -445,6 +450,7 @@ A full A-to-Z review — architecture, security, RBAC/scoping, tests, ops, docs,
 - [Product Requirements (PRD)](docs/FRYDAY_PRD.md)
 - [Workscope](docs/FRYDAY_WORKSCOPE.md)
 - [MCP Integration](docs/MCP.md)
+- [Simplification & Challenge Plan](docs/FRYDAY_SIMPLIFICATION_AND_CHALLENGE_PLAN.md)
 - [QA Test Report](docs/TEST_REPORT.md)
 
 > Note: some older docs still reference legacy role names (`admin`/`pmo`/`manager`) and an Nginx/8443 proxy. The **source of truth** is this README plus the code: roles are `super_admin`, `project_manager`, `hr`, `employee`, and the proxy is **Caddy** on `80/443`. See finding **F7** in the audit report.

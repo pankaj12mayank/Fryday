@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.logging_config import configure_logging
 from app.core.security import ACCESS_COOKIE_NAME, CSRF_COOKIE_NAME, constant_time_equals
+from app.services.challenge_service import ensure_challenge_defaults
 from app.services.scheduler_service import ensure_default_jobs, sync_scheduler_jobs
 from app.services.settings_service import ensure_defaults
 
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
         scheduler.start()
     try:
         ensure_defaults(db)
+        ensure_challenge_defaults(db)
         ensure_default_jobs(db)
         if scheduler is not None:
             sync_scheduler_jobs(scheduler, db)

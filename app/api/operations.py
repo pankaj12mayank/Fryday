@@ -21,6 +21,7 @@ from app.models.operations import (
     PmoPerformanceCriterion,
 )
 from app.models.user import User
+from app.services.challenge_service import record_event
 
 router = APIRouter(tags=["Criteria, Leaves, Blockers, Deliveries, Evidence & Notifications"])
 
@@ -225,6 +226,7 @@ def update_blocker_status(
         ensure_employee_access(db, current_user, blk.employee_id)
     if blk.project_id is not None:
         ensure_project_access(db, current_user, blk.project_id)
+    prev_status = blk.status
     blk.status = payload.status
     blk.resolution_notes = payload.resolution_notes
     if payload.status == "resolved":
@@ -233,6 +235,8 @@ def update_blocker_status(
     log_audit(db, action="UPDATE_BLOCKER", entity_type="blocker", entity_id=blk.id, user=current_user, details={"status": blk.status}, request=request)
     db.commit()
     db.refresh(blk)
+    if payload.status == "resolved" and prev_status != "resolved":
+        record_event(db, current_user, "blocker_resolved", "blocker", blk.id)
     return blk
 
 
