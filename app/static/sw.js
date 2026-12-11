@@ -1,5 +1,5 @@
 /* Fryday service worker: offline app shell + read-through API cache. */
-const VERSION = "fryday-v6";
+const VERSION = "fryday-v7";
 const SHELL_CACHE = `${VERSION}-shell`;
 const API_CACHE = `${VERSION}-api`;
 const SHELL = [
@@ -134,6 +134,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname.startsWith("/static/") || url.pathname === "/favicon.ico") {
-    event.respondWith(cacheFirst(request));
+    // Code and styles are network-first so a deploy applies on the next load;
+    // the cache still keeps the app working offline. Images/fonts stay cache-first.
+    const isCode = /\.(js|css)$/.test(url.pathname);
+    event.respondWith(isCode ? networkFirst(request, SHELL_CACHE) : cacheFirst(request));
   }
 });

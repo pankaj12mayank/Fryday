@@ -1,0 +1,32 @@
+# Changelog
+
+## 1.1.0 - 2026-12-11
+
+### Product
+
+- Redesigned Today cockpit for every role: 3D hero, KPI cards, exception and score charts.
+- Challenges: role-specific missions, visible daily/weekly progress, level and reset explanation, XP wired to admin actions.
+- Password reset from the login page (email link, single-use, all sessions revoked).
+- Sidebar identity shown once, streak/level chip on every page.
+- HR no longer sees Admin; Config, Users, Activity, MCP and Smart Assist are Super Admin / PMO only.
+
+### Data and workflow
+
+- Upload batches report `processed`, `partial` or `skipped` honestly; resolving unmatched rows flips a batch to processed.
+- Manual matching searches the whole scoped directory by name, code, email or department, with same-name disambiguation.
+- Upload batches and database backups can be deleted with confirmation until sign-off.
+- Unified Activity & Logs (audit, security, sessions, fatal errors) with per-page clear.
+- Approval flow: no duplicate decisions, rejection remarks required, enforced HR → PMO → management sequence.
+
+### Platform
+
+- Installable PWA with offline queue, owner scoping and reconnect sync.
+- Electron desktop shell for Windows: version 1.1.0, Fryday icon, code-signing support.
+- Windows installer published through `/api/app/downloads` when present; macOS/iOS/Android use the PWA.
+- MCP token create/revoke/delete with a setup guide; built-in tools stay available by default.
+- SEO/GEO: metadata, Open Graph/Twitter image, JSON-LD, robots.txt, sitemap.xml, llms.txt.
+- SMTP settings live only under Notifications; Data Sources covers Drive and the email inbox.
+
+## 1.0.0 - 2026-11-27
+
+- Initial Fryday release: HR/PMO ingestion, evaluations, three-gate monthly sign-off, reports, dashboards, challenges, AI providers, MCP, backups and RBAC.

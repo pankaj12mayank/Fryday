@@ -20,7 +20,7 @@ import {
   toast,
 } from "./core.js";
 import { renderAuditLogsView, renderBackupsView, renderConfigCenterView, renderMcpView, renderSmartAssistView, renderUsersView } from "./views/admin.js";
-import { challengeSidebarChip } from "./views/challenge_ui.js";
+import { challengeSidebarChip, resetChallengeSidebarChip } from "./views/challenge_ui.js";
 import { renderDailyMonitorView } from "./views/daily_monitor.js";
 import { renderEmployeeDashboard } from "./views/employee_dashboard.js";
 import { renderEmployeesView } from "./views/employees.js";
@@ -142,8 +142,8 @@ const VIEW_META = {
   hr_evaluations: ["HR Evaluation (6 Parameters)", "Human-reviewed HR scores with verified HRMS/leave evidence", renderHrEvaluationsView, [...R_SA, ...R_HR]],
   pmo_evaluations: ["PMO Evaluation (8 Parameters)", "Human-reviewed PMO scores with Scrum/EOD/task evidence", renderPmoEvaluationsView, [...R_SA, ...R_PM]],
   reports: ["Reports & Exports", "Preview & export PDF, Excel and CSV dossiers", renderReportsView, R_ALL],
-  config: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
-  settings: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
+  config: ["Config Center", "14-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
+  settings: ["Config Center", "14-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
   users: ["Users & Sessions", "Account RBAC management and active JWT session revocation", renderUsersView, [...R_SA, ...R_PM]],
   audit_logs: ["Activity & Logs", "Sessions, security events, approvals, uploads and fatal errors", renderAuditLogsView, [...R_SA, ...R_PM]],
   backups: ["Backup & Restore", "SHA-256 verified ZIP snapshots & atomic restore", renderBackupsView, R_SA],
@@ -166,12 +166,15 @@ function defaultViewFor() {
 function showAuth() {
   destroyAllCharts();
   loader.hide(true);
+  resetChallengeSidebarChip();
+  document.documentElement.classList.remove("booting");
   $("#app-shell")?.classList.add("hidden");
   $("#lgn")?.classList.add("on");
   updateOfflineBar();
 }
 
 function showApp() {
+  document.documentElement.classList.remove("booting");
   $("#lgn")?.classList.remove("on");
   $("#app-shell")?.classList.remove("hidden");
   updateOfflineBar();
@@ -200,7 +203,7 @@ function buildSidebar() {
 
   const foot = document.createElement("div");
   foot.className = "sb-foot";
-  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div><div class="mu" style="font-size:11.5px">${esc(uiRoleLabel(currentUser.role))}</div>${challengeSidebarChip()}<div class="sb-credit">© ${new Date().getFullYear()} Fryday · Powered by SSP</div>`;
+  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div>${challengeSidebarChip()}<div class="sb-credit">© ${new Date().getFullYear()} Fryday · Powered by SSP</div>`;
   sb.append(foot);
 }
 

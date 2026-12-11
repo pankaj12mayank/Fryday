@@ -78,7 +78,7 @@ aside.sidebar {
 }
 
 .wm {
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: "Space Grotesk", sans-serif;
   font-weight: 700;
   font-size: 23px;
   letter-spacing: -0.03em;
@@ -1107,6 +1107,12 @@ tbody tr:hover {
   color: var(--mu);
   font-size: 11.5px;
   line-height: 1.55;
+}
+
+/* The login card stays hidden until app.js has checked the stored session,
+   so an authenticated refresh never flashes the sign-in screen. */
+.booting #lgn {
+  visibility: hidden;
 }
 
 /* App download dialog */

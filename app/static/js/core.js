@@ -335,7 +335,7 @@ function applyThemeToChartConfig(config) {
       ...(opts.plugins?.legend || {}),
       labels: {
         color: pal.text,
-        font: { family: "Plus Jakarta Sans, system-ui, sans-serif", size: 12 },
+        font: { family: "Plus Jakarta Sans, sans-serif", size: 12 },
         ...(opts.plugins?.legend?.labels || {}),
       },
     },

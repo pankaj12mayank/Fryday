@@ -76,7 +76,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--tx);
-  font: 14px/1.55 "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.55 "Plus Jakarta Sans", sans-serif;
   min-height: 100vh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -88,8 +88,17 @@ h3,
 h4,
 .kv,
 .wm {
-  font-family: "Space Grotesk", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Space Grotesk", sans-serif;
   letter-spacing: -0.02em;
+}
+
+/* Exactly two families across the product: Plus Jakarta Sans + Space Grotesk. */
+code,
+pre,
+kbd,
+samp {
+  font-family: "Space Grotesk", sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Floating ambient blurred orbs */
