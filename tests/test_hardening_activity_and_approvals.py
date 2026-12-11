@@ -272,6 +272,84 @@ def test_mcp_token_create_and_delete(test_env):
     assert any(t["name"] == "get_missing_eods" for t in tools)
 
 
+def test_upload_batch_status_skipped_and_resolution_flow(test_env):
+    client, _ = test_env
+    admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
+    emp = _employee(client, admin_h, code="EMP7004", name="Status User")
+
+    # First import saves a record.
+    _scrum_batch(client, admin_h, emp["id"], report_date="2026-12-10", file_hash="status-1")
+    # Second import for the same employee/day is preserved (overwrite not confirmed)
+    # and the batch is reported as skipped instead of a misleading partial success.
+    second = _scrum_batch(client, admin_h, emp["id"], report_date="2026-12-10", file_hash="status-2")
+    batches = {b["id"]: b for b in client.get("/api/uploads/batches", headers=admin_h).json()}
+    assert batches[second["id"]]["status"] == "skipped"
+    assert batches[second["id"]]["total_records"] == 0
+
+    # An unmatched row makes the batch partial; resolving it flips the batch to processed.
+    unmatched_batch = client.post(
+        "/api/uploads/scrum/commit",
+        headers=admin_h,
+        json={
+            "report_date": "2026-12-11",
+            "period_type": "daily",
+            "original_filename": "unmatched.xlsx",
+            "file_hash": "status-unmatched",
+            "overwrite_existing": True,
+            "rows": [
+                {
+                    "include": True,
+                    "employee_id": None,
+                    "raw_employee_name": "Totally Unknown Person",
+                    "project_name": "Project Status",
+                    "completed_tasks": "Needs manual mapping",
+                    "pending_tasks": "None",
+                    "match_status": "unmatched",
+                    "match_confidence": 0.0,
+                }
+            ],
+        },
+    )
+    assert unmatched_batch.status_code == 200, unmatched_batch.text
+    batch_id = unmatched_batch.json()["id"]
+    batches = {b["id"]: b for b in client.get("/api/uploads/batches", headers=admin_h).json()}
+    assert batches[batch_id]["status"] == "partial"
+    assert batches[batch_id]["unmatched_records"] == 1
+
+    queue = client.get("/api/uploads/unmatched", headers=admin_h).json()
+    target = next(item for item in queue if item["record_type"] == "scrum" and item["raw_identifier"] == "Totally Unknown Person")
+    resolved = client.post(
+        "/api/uploads/resolve-unmatched",
+        headers=admin_h,
+        json={"record_type": "scrum", "record_id": target["record_id"], "employee_id": emp["id"], "save_alias": True},
+    )
+    assert resolved.status_code == 200, resolved.text
+    batches = {b["id"]: b for b in client.get("/api/uploads/batches", headers=admin_h).json()}
+    assert batches[batch_id]["status"] == "processed"
+    assert batches[batch_id]["matched_records"] == 1
+    assert batches[batch_id]["unmatched_records"] == 0
+
+
+def test_admin_action_progresses_challenges(test_env):
+    client, _ = test_env
+    admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
+
+    client.get("/api/challenges/me", headers=admin_h)  # creates this period's missions
+    created = client.post(
+        "/api/users",
+        headers=admin_h,
+        json={"email": "xp-admin@co.com", "full_name": "XP Admin Action", "password": "Password1!", "role": "hr"},
+    )
+    assert created.status_code == 201, created.text
+
+    summary = client.get("/api/challenges/me", headers=admin_h).json()
+    daily = {m["key"]: m for m in summary["today_missions"]}
+    weekly = {m["key"]: m for m in summary["weekly_missions"]}
+    assert daily["sa_ops_daily"]["progress"] >= 1
+    assert weekly["sa_admin_week"]["progress"] >= 1
+    assert summary["stats"]["xp_total"] >= 5
+
+
 def test_app_shell_and_download_metadata_are_public(test_env):
     client, _ = test_env
     sw = client.get("/sw.js")
@@ -283,5 +361,5 @@ def test_app_shell_and_download_metadata_are_public(test_env):
     assert downloads.status_code == 200
     body = downloads.json()
     assert body["pwa"]["available"] is True
-    assert set(body["platforms"]) == {"windows", "macos"}
+    assert set(body["platforms"]) == {"windows"}
     assert all("available" in info for info in body["platforms"].values())

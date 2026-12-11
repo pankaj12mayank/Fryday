@@ -195,7 +195,6 @@ def create_app() -> FastAPI:
         downloads = STATIC_DIR / "downloads"
         packages = {
             "windows": ("Fryday-Setup-Windows.exe", "Windows 10/11 installer"),
-            "macos": ("Fryday-macOS.dmg", "macOS universal disk image"),
         }
         platforms = {}
         for key, (filename, label) in packages.items():

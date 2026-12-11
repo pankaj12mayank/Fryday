@@ -11,7 +11,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, an i
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.141-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-93%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-95%20passing-brightgreen">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f">
   <img alt="Powered by SSP" src="https://img.shields.io/badge/powered%20by-SSP-ff6b35">
 </p>
@@ -108,7 +108,7 @@ One shared record connects ingestion, exception review, evidence-linked evaluati
 - Scheduled jobs (nightly backup, daily pulse) via a dedicated **worker** service.
 - **MCP** token tooling for scoped automation (rate-limited, audited).
 - **Smart Assist** (LLM) is Super Admin-only; MCP tools remain the deterministic execution layer behind it.
-- **Installable PWA** on Windows, macOS and Android, plus Electron desktop shells for Windows and macOS, with a service-worker app shell, cached reads and an offline mutation queue for tasks, blockers, EOD and notifications.
+- **Installable PWA** on Windows, macOS and Android, plus an Electron desktop shell for Windows, with a service-worker app shell, cached reads and an offline mutation queue for tasks, blockers, EOD and notifications.
 
 ---
 
@@ -387,7 +387,6 @@ Fryday is installable from the login page via **Download or install app**. The b
 | Platform | Package | Source |
 |---|---|---|
 | Windows 10/11 | `Fryday-Setup-Windows.exe` | `native/desktop` (Electron) |
-| macOS | `Fryday-macOS.dmg` | `native/desktop` (Electron) |
 | Android / iOS | Browser install (PWA) | No package needed |
 
 Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md).
@@ -409,7 +408,7 @@ ruff check app scripts tests           # All checks passed
 mypy app --ignore-missing-imports      # no errors
 ```
 
-- **93 tests** across 20 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, three-gate monthly sign-off guards, uploads & parsers, upload/backup deletion locks, unified activity logs, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, PWA metadata, and a full QA regression.
+- **95 tests** across 20 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, three-gate monthly sign-off guards, uploads & parsers, upload/backup deletion locks, unified activity logs, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, PWA metadata, and a full QA regression.
 - Locally the suite can use temporary SQLite for fast loops; **CI always runs it against PostgreSQL 16** via `TEST_DATABASE_URL`, so production-only behaviour is exercised too.
 - CI (`.github/workflows/ci-deploy.yml`) gates on `ruff`, `mypy`, JS syntax, and the PostgreSQL test suite on every push/PR, then builds and pushes the image on `main`.
 
@@ -456,7 +455,7 @@ alembic/          # schema migrations (11 revisions)
 scripts/          # seed_users, backup_db, restore_db, worker, flow diagram, SSL helpers
 tests/            # pytest suite (20 modules)
 docs/             # API, schema, deployment, PRD, workscope, audit, screenshots, flow asset
-native/           # Electron desktop shell (Windows/macOS)
+native/           # Electron desktop shell (Windows)
 docker-compose.yml Â· Dockerfile Â· entrypoint.sh Â· Caddyfile Â· .env.example
 ```
 

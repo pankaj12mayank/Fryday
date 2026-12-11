@@ -11,6 +11,18 @@ function levelProgress(summary) {
   return Math.max(0, Math.min(100, Math.round(((xp - floor) / (next - floor)) * 100)));
 }
 
+function missionIcon(title) {
+  const t = String(title || "").toLowerCase();
+  if (t.includes("backup")) return "🛡️";
+  if (t.includes("eod") || t.includes("end of day")) return "📝";
+  if (t.includes("scrum")) return "📄";
+  if (t.includes("review") || t.includes("approve")) return "🔍";
+  if (t.includes("admin") || t.includes("config")) return "⚙️";
+  if (t.includes("task")) return "📌";
+  if (t.includes("kudos")) return "🤝";
+  return "🎯";
+}
+
 function missionRow(mission) {
   const target = Number(mission.target) || 0;
   const progress = Number(mission.progress) || 0;
@@ -24,11 +36,18 @@ function missionRow(mission) {
   if (mission.status === "completed") tag = `<span class="tag ok">Done</span>`;
   else if (mission.status === "excused") tag = `<span class="tag ne">Excused</span>`;
   return `<div class="ch-mission">
-    <div class="row" style="justify-content:space-between;gap:8px;align-items:center;">
-      <strong style="font-size:13px;">${esc(mission.title)}</strong>${tag}
+    <span class="ch-mission-icon" aria-hidden="true">${missionIcon(mission.title)}</span>
+    <div class="ch-mission-body">
+      <div class="ch-mission-top">
+        <strong>${esc(mission.title)}</strong>${tag}
+      </div>
+      <div class="ch-bar"><i style="width:${pct}%"></i></div>
+      <div class="ch-mission-meta">
+        <span>${esc(mission.cadence)}</span>
+        <span class="ch-reward">+${esc(mission.xp_reward)} XP</span>
+        ${mission.expected_days ? `<span>${esc(mission.expected_days)} expected days</span>` : ""}
+      </div>
     </div>
-    <div class="ch-bar"><i style="width:${pct}%"></i></div>
-    <div class="mu" style="font-size:11px;">${esc(mission.cadence)} · +${esc(mission.xp_reward)} XP${mission.expected_days ? ` · ${esc(mission.expected_days)} expected days` : ""}</div>
   </div>`;
 }
 
@@ -40,22 +59,30 @@ export function challengeCardHtml(summary) {
   const stats = summary.stats || {};
   const weekly = (summary.weekly_missions || []).slice(0, 3);
   const badges = (summary.badges || []).slice(0, 5);
+  const xp = Number(stats.xp_total) || 0;
   return `<div class="glass card-pad ch-card">
     <div class="card-hd">
       <h3 style="margin:0;">🔥 Challenges</h3>
       <button type="button" class="btn btn-sm" data-ch-open>View all</button>
     </div>
     <div class="ch-hero">
-      <div class="ch-streak"><b>${Number(stats.current_streak) || 0}</b><span>day streak</span></div>
-      <div style="flex:1;min-width:0;">
-        <div><strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong></div>
-        <div class="mu" style="font-size:12px;">${esc(stats.xp_total)} XP${summary.next_level_xp ? ` · next level at ${esc(summary.next_level_xp)} XP` : " · max level"}</div>
+      <div class="ch-streak">
+        <span class="ch-streak-flame" aria-hidden="true">🔥</span>
+        <b>${Number(stats.current_streak) || 0}</b>
+        <span>day streak</span>
+      </div>
+      <div class="ch-level">
+        <div class="ch-level-top">
+          <strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong>
+          <span class="tag ne">${xp} XP</span>
+        </div>
         <div class="ch-bar"><i style="width:${levelProgress(summary)}%"></i></div>
+        <div class="mu ch-level-next">${summary.next_level_xp ? `Next level at ${esc(summary.next_level_xp)} XP` : "Max level reached"}</div>
       </div>
     </div>
-    <div class="mu" style="font-size:11px;font-weight:800;letter-spacing:.06em;margin:12px 0 6px;">THIS WEEK</div>
+    <div class="ch-section-title">THIS WEEK</div>
     ${weekly.length ? weekly.map(missionRow).join("") : `<div class="mu" style="font-size:12.5px;">No missions this week.</div>`}
-    ${badges.length ? `<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap;">${badges.map((b) => `<span class="ch-badge" title="${esc(b.title)}">${esc(b.icon)}</span>`).join("")}</div>` : ""}
+    ${badges.length ? `<div class="ch-badges">${badges.map((b) => `<span class="ch-badge" title="${esc(b.title)}">${esc(b.icon)}</span>`).join("")}</div>` : ""}
   </div>`;
 }
 
@@ -67,12 +94,23 @@ function drawerHtml(summary) {
   const stats = summary.stats || {};
   return `
     <div class="ch-hero">
-      <div class="ch-streak"><b>${Number(stats.current_streak) || 0}</b><span>streak</span></div>
-      <div style="flex:1;min-width:0;">
-        <div><strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong></div>
-        <div class="mu" style="font-size:12px;">${esc(stats.xp_total)} XP · best streak ${esc(stats.best_streak)}</div>
+      <div class="ch-streak"><span class="ch-streak-flame" aria-hidden="true">🔥</span><b>${Number(stats.current_streak) || 0}</b><span>streak</span></div>
+      <div class="ch-level">
+        <div class="ch-level-top">
+          <strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong>
+          <span class="tag ne">${esc(stats.xp_total)} XP</span>
+        </div>
         <div class="ch-bar"><i style="width:${levelProgress(summary)}%"></i></div>
+        <div class="mu" style="font-size:11.5px;margin-top:4px;">Best streak ${esc(stats.best_streak)} days</div>
       </div>
+    </div>
+    <h3 style="margin-top:18px;">How levels &amp; resets work</h3>
+    <div class="ch-howto">
+      <ul>
+        <li><strong>8 levels:</strong> Rookie (0 XP) → Contributor (100) → Performer (250) → Achiever (500) → Champion (900) → Legend (1,500) → Master (2,400) → Fryday Icon (3,600). XP never resets; levels only go up.</li>
+        <li><strong>Role-specific missions:</strong> you only see missions for your role. Daily missions reset at midnight, weekly missions run Monday–Sunday, monthly missions follow the calendar month (organization timezone).</li>
+        <li><strong>Streaks:</strong> a working day without activity resets the streak. Weekends, holidays and approved leave are excused.</li>
+      </ul>
     </div>
     <h3 style="margin-top:18px;">Today</h3>${missionList(summary.today_missions)}
     <h3>This week</h3>${missionList(summary.weekly_missions)}

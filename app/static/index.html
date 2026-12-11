@@ -115,7 +115,7 @@
           </form>
           <div class="login-app-row">
             <button type="button" class="btn" id="app-download-open">Download or install app</button>
-            <span class="mu">Windows · macOS · Android</span>
+            <span class="mu">Installable on desktop and mobile</span>
           </div>
           <p class="login-fineprint">
             Offline-capable after first sign-in. Operational updates sync automatically when the connection returns.
@@ -130,6 +130,7 @@
           <button type="button" class="btn pri" id="vf" style="width:100%;padding:12px">Verify &amp; continue</button>
           <button type="button" class="btn" id="bk2" style="width:100%;margin-top:8px">← Back</button>
         </div>
+        <p class="login-credit">© 2026 SSP · Powered by SSP</p>
       </div>
     </div>
 
@@ -149,18 +150,13 @@
         <div class="app-download-grid">
           <div class="app-dl-platform">
             <strong>Install web app</strong>
-            <span class="mu">Recommended · Windows, macOS, Android</span>
+            <span class="mu">Recommended · works on any supported device</span>
             <button type="button" class="btn pri" id="pwa-install">Install now</button>
           </div>
           <div class="app-dl-platform" data-platform="windows">
             <strong>Windows</strong>
             <span class="mu" id="dl-win-label">Checking package…</span>
             <a class="btn" id="dl-win" href="#" aria-disabled="true">Download .exe</a>
-          </div>
-          <div class="app-dl-platform" data-platform="macos">
-            <strong>macOS</strong>
-            <span class="mu" id="dl-mac-label">Checking package…</span>
-            <a class="btn" id="dl-mac" href="#" aria-disabled="true">Download .dmg</a>
           </div>
         </div>
         <div id="app-download-status" class="mu" role="status" style="font-size:12.5px"></div>

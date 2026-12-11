@@ -8,6 +8,7 @@ from app.core.security import require_roles
 from app.models.user import User
 from app.schemas.system import ScheduledJobCreate, ScheduledJobOut, ScheduledJobUpdate
 from app.services import scheduler_service
+from app.services.challenge_service import record_repeatable_event
 
 router = APIRouter(tags=["Scheduled Jobs"])
 
@@ -66,6 +67,7 @@ def update_scheduled_job(
         user=current_user,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "scheduler")
     return ScheduledJobOut.model_validate(job)
 
 

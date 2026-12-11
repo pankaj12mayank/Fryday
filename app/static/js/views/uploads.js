@@ -45,6 +45,28 @@ const SCRUM_FIELDS = [
   ["task_status", "Task Status"],
 ];
 
+function employeeNameKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Options carry code, department and a duplicate-name marker so same-name people stay distinguishable. */
+function employeeOptionsHtml(list, allEmployees) {
+  const counts = allEmployees.reduce((acc, e) => {
+    const key = employeeNameKey(e.full_name);
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  return list
+    .map((e) => {
+      const dup = counts[employeeNameKey(e.full_name)] > 1;
+      return `<option value="${e.id}">${esc(e.employee_code)} · ${esc(e.full_name)} · ${esc(e.department || "No department")}${dup ? " · same name" : ""}</option>`;
+    })
+    .join("");
+}
+
 export async function renderUploadsView(container, { user, params }) {
   const mode = params?.mode || "all";
   let activeTab = mode === "scrum" ? "scrum" : mode === "hrms" ? "hrms" : mode === "eod" ? "eod" : "unmatched";
@@ -441,7 +463,11 @@ export async function renderUploadsView(container, { user, params }) {
   function renderTabBody(slice) {
     if (activeTab === "unmatched") {
       if (!slice.length) return emptyState("All uploaded Scrum, HRMS, and EOD records are matched!");
-      return `<table>
+      return `<div class="alert alert-in" style="margin:0 0 10px;font-size:12.5px;">
+          Search your whole employee directory by name, code, email or department - the extracted name does not have to match exactly.
+          If someone is missing, ask HR to add them in People → Employee Directory.
+        </div>
+        <table>
         <thead><tr><th>Source</th><th>Date</th><th>Extracted Name / Code</th><th>Snippet</th><th>Map To Employee</th><th>Action</th></tr></thead>
         <tbody>
           ${slice
@@ -452,10 +478,12 @@ export async function renderUploadsView(container, { user, params }) {
                 <td><strong>${esc(u.raw_identifier)}</strong> ${u.raw_code ? `<span class="mu" style="font-size:12px">(${esc(u.raw_code)})</span>` : ""}</td>
                 <td><span style="font-size:12.5px">${esc(u.snippet)}</span></td>
                 <td>
+                  <input type="search" class="unm-emp-search" data-key="${u.record_type}-${u.record_id}" placeholder="Search name, code, email, department" aria-label="Search employee" />
                   <select class="unm-emp-select" data-key="${u.record_type}-${u.record_id}">
                     <option value="">Select employee...</option>
-                    ${employees.map((e) => `<option value="${e.id}">${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
+                    ${employeeOptionsHtml(employees, employees)}
                   </select>
+                  <div class="unm-hint mu" data-key="${u.record_type}-${u.record_id}" style="font-size:11.5px;margin-top:4px;"></div>
                   <label style="font-size:11.5px;display:block;margin-top:4px;">
                     <input type="checkbox" class="unm-alias" data-key="${u.record_type}-${u.record_id}" checked /> Save alias
                   </label>
@@ -611,6 +639,11 @@ export async function renderUploadsView(container, { user, params }) {
           <button type="button" class="tab-btn ${activeTab === "batches" ? "on" : ""}" data-tab="batches">Upload History (${batches.length})</button>
         </div>
         <div id="up-tab-content" class="tw">${renderTabBody(slice)}</div>
+        ${
+          activeTab === "batches"
+            ? `<div class="mu" style="font-size:12px;margin-top:8px;">Processed = every imported row matched · Partial = some rows unmatched, resolve them in Unmatched &amp; Ambiguous · Skipped = nothing new saved, existing records were kept.</div>`
+            : ""
+        }
         <div id="up-pager"></div>
       </div>
     `;
@@ -951,6 +984,41 @@ export async function renderUploadsView(container, { user, params }) {
   }
 
   function bindTabActions() {
+    container.querySelectorAll(".unm-emp-search").forEach((input) => {
+      const key = input.dataset.key;
+      const select = container.querySelector(`.unm-emp-select[data-key="${key}"]`);
+      const hint = container.querySelector(`.unm-hint[data-key="${key}"]`);
+      if (!select) return;
+      const item = unmatched.find((u) => `${u.record_type}-${u.record_id}` === key);
+      const rawName = employeeNameKey(item?.raw_identifier);
+      const rawCode = String(item?.raw_code || "").trim().toLowerCase();
+      const byName = employees.filter((e) => employeeNameKey(e.full_name) === rawName);
+      const byCode = rawCode ? employees.filter((e) => String(e.employee_code || "").trim().toLowerCase() === rawCode) : [];
+      if (byCode.length === 1) {
+        select.value = String(byCode[0].id);
+        if (hint) hint.textContent = `Suggested by employee code ${byCode[0].employee_code}.`;
+      } else if (byName.length === 1) {
+        select.value = String(byName[0].id);
+        if (hint) hint.textContent = `Suggested by exact name match (${byName[0].employee_code}).`;
+      } else if (byName.length > 1) {
+        if (hint) hint.textContent = `${byName.length} employees share this name - compare code, department or email before matching.`;
+      } else if (hint) {
+        hint.textContent = "No exact match - search and choose the right person.";
+      }
+
+      input.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase();
+        const keep = select.value;
+        const list = q
+          ? employees.filter((e) =>
+              `${e.employee_code} ${e.full_name} ${e.email || ""} ${e.department || ""} ${e.designation || ""}`.toLowerCase().includes(q)
+            )
+          : employees;
+        select.innerHTML = `<option value="">Select employee...</option>${employeeOptionsHtml(list, employees)}`;
+        if ([...select.options].some((o) => o.value === keep)) select.value = keep;
+      });
+    });
+
     container.querySelectorAll(".unm-resolve-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const type = btn.dataset.type;
@@ -969,7 +1037,7 @@ export async function renderUploadsView(container, { user, params }) {
               body: { record_type: type, record_id: id, employee_id: Number(empId), save_alias: saveAlias },
             })
           );
-          toast("Record matched and alias updated.", "ok");
+          toast(saveAlias ? "Record matched and alias saved." : "Record matched.", "ok");
           loadAll();
         } catch (err) {
           toast(err.message, "er");

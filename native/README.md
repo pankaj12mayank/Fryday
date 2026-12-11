@@ -1,12 +1,12 @@
 # Fryday native desktop shells
 
-Fryday ships as an installable **PWA** first (Windows, macOS, Android) and includes a thin **Electron** desktop shell that loads the same deployment:
+Fryday ships as an installable **PWA** first (Windows, macOS, Android) and includes a thin **Electron** desktop shell for Windows that loads the same deployment:
 
 | Shell | Platforms | Folder | Output |
 |---|---|---|---|
-| Electron | Windows 10/11, macOS | `native/desktop` | `Fryday-Setup-Windows.exe`, `Fryday-macOS.dmg` |
+| Electron | Windows 10/11 | `native/desktop` | `Fryday-Setup-Windows.exe` |
 
-Mobile uses the PWA: open Fryday in Chrome/Safari on Android or iOS and choose **Install app** / **Add to Home screen** from the login page dialog or the browser menu. No separate mobile package is required.
+Mobile and macOS use the PWA: open Fryday in the browser and choose **Install app** / **Add to Home screen** from the login page dialog or the browser menu. No separate package is required.
 
 All shells load the deployed web workspace, so permissions, API validation, audit logging and the offline service worker stay identical to the browser app. The login page exposes **Download or install app**; it offers the browser install prompt and links native desktop packages when they are published under `app/static/downloads/`.
 
@@ -33,17 +33,9 @@ npm run dist:win
 
 Artifacts land in `native/desktop/release/`. Copy the installer to `app/static/downloads/Fryday-Setup-Windows.exe` so the login download dialog can serve it.
 
-### macOS desktop
+### macOS
 
-Run on macOS:
-
-```bash
-cd native/desktop
-npm install
-FRYDAY_URL=https://fryday.company.com npm run dist:mac
-```
-
-Copy `Fryday-macOS.dmg` to `app/static/downloads/`.
+Use the PWA: open Fryday in Safari or Chrome on macOS and choose **Install app** from the login page dialog or the browser menu.
 
 ### Android
 
@@ -55,6 +47,6 @@ No native Android build is needed. Fryday installs on Android as a PWA:
 
 ## CI
 
-`.github/workflows/native-build.yml` builds Windows and macOS desktop packages and publishes them to the GitHub release for tags like `v1.0.0`. Set a repository secret `FRYDAY_URL` before running the workflow.
+`.github/workflows/native-build.yml` builds the Windows desktop package and publishes it to the GitHub release for tags like `v1.0.0`. Set a repository secret `FRYDAY_URL` before running the workflow.
 
 The download dialog checks `/api/app/downloads`; unpublished platforms show as unavailable instead of linking to a missing file.

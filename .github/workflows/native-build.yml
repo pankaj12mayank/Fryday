@@ -20,8 +20,6 @@ jobs:
         include:
           - os: windows-latest
             artifact: fryday-windows
-          - os: macos-latest
-            artifact: fryday-macos
     defaults:
       run:
         working-directory: native/desktop
@@ -42,8 +40,6 @@ jobs:
           name: ${{ matrix.artifact }}
           path: |
             native/desktop/release/*.exe
-            native/desktop/release/*.dmg
-            native/desktop/release/*.zip
           if-no-files-found: error
 
   publish:
@@ -60,4 +56,3 @@ jobs:
         with:
           files: |
             dist/fryday-windows/*.exe
-            dist/fryday-macos/*.dmg

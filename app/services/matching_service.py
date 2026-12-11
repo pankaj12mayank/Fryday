@@ -130,27 +130,19 @@ def refresh_batch_match_counts(db: Session, batch_id: int | None) -> None:
 
     if batch.batch_type == "scrum_pdf":
         rows: list = db.query(ScrumEntry).filter(ScrumEntry.batch_id == batch_id).all()
-        total = len(rows)
-        matched = sum(1 for r in rows if r.employee_id is not None)
-        batch.total_records = total
-        batch.matched_records = matched
-        batch.unmatched_records = total - matched
-        batch.status = "processed" if matched == total else "partial"
     elif batch.batch_type == "hrms_excel":
         rows = db.query(HrmsAttendanceRecord).filter(HrmsAttendanceRecord.batch_id == batch_id).all()
-        total = len(rows)
-        matched = sum(1 for r in rows if r.employee_id is not None)
-        batch.total_records = total
-        batch.matched_records = matched
-        batch.unmatched_records = total - matched
-        batch.status = "processed" if matched == total else "partial"
     else:
         rows = db.query(EodSubmission).filter(EodSubmission.batch_id == batch_id).all()
-        total = len(rows)
-        matched = sum(1 for r in rows if r.employee_id is not None)
-        batch.total_records = total
-        batch.matched_records = matched
-        batch.unmatched_records = total - matched
+
+    total = len(rows)
+    matched = sum(1 for r in rows if r.employee_id is not None)
+    batch.total_records = total
+    batch.matched_records = matched
+    batch.unmatched_records = total - matched
+    if total == 0:
+        batch.status = "skipped"
+    else:
         batch.status = "processed" if matched == total else "partial"
 
 

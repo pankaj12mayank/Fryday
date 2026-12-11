@@ -83,7 +83,6 @@ const ROLE_NAV = {
     ["hrms_upload", "HRMS Upload", "🗂️"],
     ["evaluate", "Evaluate", "⭐"],
     ["reports", "Reports", "📊"],
-    ["admin_hub", "Admin", "⚙️"],
   ],
   emp: [
     ["today", "Today", "☀️"],
@@ -124,7 +123,7 @@ const R_ALL = [...R_STAFF, ...R_EMP];
 const VIEW_META = {
   today: ["Today", "One screen: what needs you now", renderTodayView, R_ALL],
   evaluate: ["Evaluate", "HR, PMO & monthly sign-off", renderEvaluateHubView, R_STAFF],
-  admin_hub: ["Admin", "Configuration, users, activity, backups & MCP", renderAdminHubView, R_STAFF],
+  admin_hub: ["Admin", "Configuration, users, activity, backups & MCP", renderAdminHubView, [...R_SA, ...R_PM]],
   my_eod: ["My EOD", "Submit and review your end-of-day updates", renderMyEodView, R_EMP],
   overview: ["Dashboard", "Operational overview across attendance, delivery and sign-offs", renderOverview, R_STAFF],
   hr_dashboard: ["HR Dashboard", "Attendance, punctuality, leave compliance & HR exceptions", renderHrDashboard, [...R_SA, ...R_HR]],
@@ -142,13 +141,13 @@ const VIEW_META = {
   hr_evaluations: ["HR Evaluation (6 Parameters)", "Human-reviewed HR scores with verified HRMS/leave evidence", renderHrEvaluationsView, [...R_SA, ...R_HR]],
   pmo_evaluations: ["PMO Evaluation (8 Parameters)", "Human-reviewed PMO scores with Scrum/EOD/task evidence", renderPmoEvaluationsView, [...R_SA, ...R_PM]],
   reports: ["Reports & Exports", "Preview & export PDF, Excel and CSV dossiers", renderReportsView, R_ALL],
-  config: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, R_STAFF],
-  settings: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, R_STAFF],
-  users: ["Users & Sessions", "Account RBAC management and active JWT session revocation", renderUsersView, R_STAFF],
-  audit_logs: ["Activity & Logs", "Sessions, security events, approvals, uploads and fatal errors", renderAuditLogsView, R_STAFF],
+  config: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
+  settings: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, [...R_SA, ...R_PM]],
+  users: ["Users & Sessions", "Account RBAC management and active JWT session revocation", renderUsersView, [...R_SA, ...R_PM]],
+  audit_logs: ["Activity & Logs", "Sessions, security events, approvals, uploads and fatal errors", renderAuditLogsView, [...R_SA, ...R_PM]],
   backups: ["Backup & Restore", "SHA-256 verified ZIP snapshots & atomic restore", renderBackupsView, R_SA],
-  smart_assist: ["Smart Assist", "Ask Fryday, cited remark drafts & explainable early warnings", renderSmartAssistView, R_STAFF],
-  mcp: ["MCP Config", "Role-scoped Fryday MCP tools & connector security status", renderMcpView, R_STAFF],
+  smart_assist: ["Smart Assist", "Ask Fryday, cited remark drafts & explainable early warnings", renderSmartAssistView, [...R_SA, ...R_PM]],
+  mcp: ["MCP Config", "Role-scoped Fryday MCP tools & connector security status", renderMcpView, [...R_SA, ...R_PM]],
   403: ["Access Restricted", "Insufficient role permissions", renderForbiddenView, R_ALL],
   404: ["Not Found", "Unknown Fryday page", renderNotFoundView, R_ALL],
 };
@@ -200,7 +199,7 @@ function buildSidebar() {
 
   const foot = document.createElement("div");
   foot.className = "sb-foot";
-  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div><div class="mu" style="font-size:11.5px">${esc(uiRoleLabel(currentUser.role))}</div>`;
+  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div><div class="mu" style="font-size:11.5px">${esc(uiRoleLabel(currentUser.role))}</div><div class="sb-credit">© ${new Date().getFullYear()} SSP · Powered by SSP</div>`;
   sb.append(foot);
 }
 
@@ -352,7 +351,6 @@ function initAppDownload() {
       const res = await apiFetch("/api/app/downloads");
       const map = {
         windows: ["#dl-win", "#dl-win-label"],
-        macos: ["#dl-mac", "#dl-mac-label"],
       };
       let availableCount = 0;
       for (const [key, [linkSel, labelSel]] of Object.entries(map)) {
@@ -375,7 +373,7 @@ function initAppDownload() {
         status.textContent =
           availableCount > 0
             ? `${availableCount} native package${availableCount === 1 ? "" : "s"} available. The web install works on every supported platform.`
-            : "No native packages are published on this server yet. Use Install now for the same offline-capable app on Windows, macOS and Android.";
+            : "No native packages are published on this server yet. Use Install now for the same offline-capable app on any supported platform.";
       }
     } catch {
       if (status) status.textContent = "Package availability could not be checked. Use Install now to add Fryday from the browser.";

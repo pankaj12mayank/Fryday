@@ -255,6 +255,7 @@ def clear_system_logs(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "activity_logs")
     return {"deleted": deleted, "scope": payload.scope}
 
 
@@ -323,6 +324,7 @@ def delete_backup(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "database_backup")
     return result
 
 
@@ -344,6 +346,7 @@ def restore_backup(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "database_backup")
     return result
 
 

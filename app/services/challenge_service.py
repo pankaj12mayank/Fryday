@@ -406,12 +406,18 @@ def _check_badges(db: Session, user: User, stats: UserStats) -> None:
         "xp_500": stats.xp_total >= 500,
         "xp_1500": stats.xp_total >= 1500,
     }
+    added = False
     for key, passed in rules.items():
         if passed and key not in earned:
             exists = db.get(Badge, key)
             if exists is not None:
                 db.add(UserBadge(user_id=user.id, badge_key=key))
                 earned.add(key)
+                added = True
+    # Sessions run with autoflush disabled: flush so a later check in the same
+    # request sees these badges instead of inserting duplicates.
+    if added:
+        db.flush()
 
 
 def update_streak(

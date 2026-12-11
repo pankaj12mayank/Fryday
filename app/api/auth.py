@@ -25,6 +25,7 @@ from app.core.security import (
 from app.core.totp import generate_totp_secret, provisioning_uri, verify_totp
 from app.models.employee import Employee
 from app.models.user import VALID_ROLES, User, UserSession
+from app.services.challenge_service import record_repeatable_event
 from app.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
@@ -648,6 +649,7 @@ def create_user(
     )
     db.commit()
     db.refresh(user)
+    record_repeatable_event(db, current_user, "admin_action", "user_management")
     return _to_user_brief(user, db)
 
 
@@ -719,6 +721,7 @@ def update_user(
     )
     db.commit()
     db.refresh(user)
+    record_repeatable_event(db, current_user, "admin_action", "user_management")
     return _to_user_brief(user, db)
 
 
@@ -749,4 +752,5 @@ def delete_user(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "user_management")
     return {"message": "User deleted."}

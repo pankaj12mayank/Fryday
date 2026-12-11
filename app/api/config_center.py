@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user, require_roles
 from app.models.system import SystemSetting
 from app.models.user import User
+from app.services.challenge_service import record_repeatable_event
 from app.services.settings_service import (
     ensure_defaults,
     get_settings_map,
@@ -100,6 +101,7 @@ def update_config_settings(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "config_center")
     return {"success": True, "changes": result["changes"]}
 
 

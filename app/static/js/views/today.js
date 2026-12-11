@@ -88,14 +88,8 @@ function actionRow({ label, count, hint, go, tab }) {
   </button>`;
 }
 
-function quickActions(buttons) {
-  return buttons
-    .map(([label, go, params]) => `<button type="button" class="btn today-quick" data-go="${esc(go)}"${params ? ` data-params="${esc(JSON.stringify(params))}"` : ""}>${esc(label)}</button>`)
-    .join("");
-}
-
 function bindActions(container, navigate) {
-  container.querySelectorAll(".today-action, .today-quick").forEach((btn) => {
+  container.querySelectorAll(".today-action").forEach((btn) => {
     btn.onclick = () => {
       const params = btn.dataset.params ? JSON.parse(btn.dataset.params) : {};
       if (btn.dataset.tab) params.tab = btn.dataset.tab;
@@ -157,36 +151,6 @@ async function renderStaffToday(container, { user, navigate }) {
     { label: "Data import errors", count: s.data_import_errors, hint: "Uploads needing fixes", go: "uploads" },
   ];
 
-  const quickByRole = {
-    super_admin: [
-      ["Daily Cockpit", "daily_monitor"],
-      ["Uploads", "uploads"],
-      ["Evaluate", "evaluate"],
-      ["Reports", "reports"],
-      ["Team Analytics", "team_analytics"],
-      ["Smart Assist", "smart_assist"],
-      ["Admin", "admin_hub"],
-    ],
-    project_manager: [
-      ["Cockpit", "daily_monitor"],
-      ["Uploads", "scrum_upload"],
-      ["Tasks", "tasks"],
-      ["Evaluate", "evaluate"],
-      ["Reports", "reports"],
-      ["Team Analytics", "team_analytics"],
-      ["Smart Assist", "smart_assist"],
-    ],
-    hr: [
-      ["Cockpit", "daily_monitor"],
-      ["HRMS Upload", "hrms_upload"],
-      ["Evaluate", "evaluate"],
-      ["Reports", "reports"],
-      ["Team Analytics", "team_analytics"],
-      ["Smart Assist", "smart_assist"],
-      ["Admin", "admin_hub"],
-    ],
-  };
-
   const totalOpen = rows.reduce((sum, r) => sum + (Number(r.count) || 0), 0);
   const maxRow = Math.max(1, ...rows.map((r) => Number(r.count) || 0));
   const processed = Number(s.total_records_processed) || 0;
@@ -230,12 +194,6 @@ async function renderStaffToday(container, { user, navigate }) {
       </div>
 
       <div id="challenge-slot"></div>
-    </div>
-
-    <div class="glass card-pad today-quick-card">
-      <div class="card-hd"><h3>Quick actions</h3><span class="tag ne">${esc(ROLE_LABEL[user.role] || user.role)}</span></div>
-      <div class="today-quick-wrap">${quickActions(quickByRole[user.role] || [])}</div>
-      <div class="mu" style="font-size:12.5px;margin-top:10px;">Every action opens the exact screen where you complete the work.</div>
     </div>`;
 
   bindActions(container, navigate);
@@ -347,17 +305,6 @@ async function renderEmployeeToday(container, { user, navigate }) {
         ${rows.map(actionRow).join("")}
       </div>
       <div id="challenge-slot"></div>
-    </div>
-
-    <div class="glass card-pad today-quick-card" style="margin-top:14px;">
-      <h3>Quick actions</h3>
-      <div class="today-quick-wrap">${quickActions([
-        ["Submit EOD", "my_eod"],
-        ["My Tasks", "tasks"],
-        ["My Reports", "reports"],
-        ["Profile", "employee_dashboard"],
-      ])}</div>
-      <div class="mu" style="font-size:12.5px;margin-top:10px;">Submit your EOD daily to keep your record and score current.</div>
     </div>`;
 
   bindActions(container, navigate);

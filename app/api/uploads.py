@@ -484,8 +484,8 @@ def commit_scrum_upload(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
-    batch.summary_stats = {"blockers_detected": blocker_count, "period_type": payload.period_type, "overwrite_existing": payload.overwrite_existing}
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
+    batch.summary_stats = {"blockers_detected": blocker_count, "period_type": payload.period_type, "overwrite_existing": payload.overwrite_existing, "preserved_existing": preserved_count}
 
     if blocker_count > 0:
         _notify_roles(
@@ -633,7 +633,7 @@ async def upload_scrum_pdf(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
     batch.summary_stats = {"blockers_detected": blocker_count, "skipped_or_invalid": len(row_errors)}
 
     log_audit(
@@ -887,8 +887,8 @@ def commit_hrms_upload(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
-    batch.summary_stats = {"late_count": late_count, "absent_count": absent_count, "overwrite_existing": payload.overwrite_existing}
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
+    batch.summary_stats = {"late_count": late_count, "absent_count": absent_count, "overwrite_existing": payload.overwrite_existing, "preserved_existing": preserved_count}
 
     log_audit(
         db,
@@ -1027,7 +1027,7 @@ async def upload_hrms_excel(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
     batch.summary_stats = {"late_count": late_count, "absent_count": absent_count, "skipped_or_invalid": len(row_errors)}
 
     log_audit(
@@ -1262,8 +1262,8 @@ def commit_bulk_eod(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
-    batch.summary_stats = {"blockers_reported": blocker_count, "overwrite_existing": payload.overwrite_existing}
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
+    batch.summary_stats = {"blockers_reported": blocker_count, "overwrite_existing": payload.overwrite_existing, "preserved_existing": preserved_count}
 
     if blocker_count > 0:
         _notify_roles(
@@ -1381,7 +1381,7 @@ def submit_bulk_eod(
     batch.matched_records = matched_count
     batch.unmatched_records = unmatched
     batch.error_details = row_errors
-    batch.status = "processed" if (unmatched == 0 and not row_errors) else "partial"
+    batch.status = "skipped" if saved_count == 0 else ("processed" if unmatched == 0 else "partial")
     batch.summary_stats = {"blockers_reported": blocker_count, "skipped_or_invalid": len(row_errors)}
 
     if blocker_count > 0:

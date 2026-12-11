@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.mcp import McpToken
 from app.models.user import User
+from app.services.challenge_service import record_repeatable_event
 from app.services.mcp_service import (
     authenticate_mcp_token,
     create_mcp_token,
@@ -159,6 +160,7 @@ def create_token(
     )
     db.commit()
     out = _token_out(row)
+    record_repeatable_event(db, current_user, "admin_action", "mcp_management")
     return McpTokenCreatedOut(**out.model_dump(), token=raw)
 
 
@@ -180,6 +182,7 @@ def revoke_token(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "mcp_management")
     return _token_out(row)
 
 
@@ -202,4 +205,5 @@ def delete_token(
         request=request,
     )
     db.commit()
+    record_repeatable_event(db, current_user, "admin_action", "mcp_management")
     return {"deleted": True, **snapshot}
