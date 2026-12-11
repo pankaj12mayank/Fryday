@@ -26,8 +26,8 @@ The main gaps are **not architectural** — they are **"last mile" gaps**: sever
 
 | Check | Result |
 |---|---|
-| `pytest -q` (full suite, via `TEST_DATABASE_URL=postgresql+psycopg2://fryday:change-me-postgres@127.0.0.1:5434/fryday_test`) | **95 passed**, 4 warnings, ~8 min |
-| `pytest -q` (local SQLite fallback) | **95 passed**, 4 warnings |
+| `pytest -q` (full suite, via `TEST_DATABASE_URL=postgresql+psycopg2://fryday:change-me-postgres@127.0.0.1:5434/fryday_test`) | **97 passed**, 4 warnings, ~8 min |
+| `pytest -q` (local SQLite fallback) | **97 passed**, 4 warnings |
 | `ruff check app scripts tests` | **All checks passed** |
 | `mypy app --ignore-missing-imports` | **No errors** |
 | `node --check` on SPA modules | **Pass** (app, api, views) |
@@ -98,7 +98,7 @@ Code volume: **~13,100 lines Python (57 files)**, **~6,350 lines JS (20 files)**
 
 Severity: **P0** = do before real users · **P1** = next sprint · **P2** = roadmap/nice-to-have.
 
-> **Remediation status (2026-12-11):** F0–F8 have been implemented and covered by automated tests. F9–F14 remain roadmap items. Verification: `95 passed`, `ruff` clean, `mypy` clean, `node --check` clean. See `docs/FINAL_AUDIT_2026-12.md` for the latest audit.
+> **Remediation status (2026-12-11):** F0–F8 have been implemented and covered by automated tests. F9–F14 remain roadmap items. Verification: `97 passed`, `ruff` clean, `mypy` clean, `node --check` clean. See `docs/FINAL_AUDIT_2026-12.md` for the latest audit.
 
 ### P0 — Security & correctness (fixed)
 

@@ -1,5 +1,7 @@
 """Regression coverage for hardening work: deletions, activity logs and approval gates."""
 
+import re
+
 from tests.conftest import login_headers
 
 
@@ -363,6 +365,63 @@ def test_admin_action_progresses_challenges(test_env):
     assert weekly["sa_admin_week"]["progress"] >= 5
     assert weekly["sa_admin_week"]["status"] == "completed"
     assert weekly["sa_admin_week"]["xp_awarded"] == 30
+
+
+def test_password_reset_flow(test_env, monkeypatch):
+    client, _ = test_env
+    sent = {}
+
+    def fake_send(db, *, to, subject, html_body, text_body=None):
+        sent.update({"to": to, "subject": subject, "body": html_body})
+        return {"sent": True, "recipients": [to]}
+
+    monkeypatch.setattr("app.api.auth.send_email", fake_send)
+
+    generic = client.post("/api/auth/forgot-password", json={"email": "admin@teampulse.com"})
+    assert generic.status_code == 200
+    assert sent["to"] == "admin@teampulse.com"
+    token = re.search(r"reset=([^\"]+)", sent["body"]).group(1)
+
+    weak = client.post("/api/auth/reset-password", json={"token": token, "new_password": "weak"})
+    assert weak.status_code == 422
+
+    ok = client.post("/api/auth/reset-password", json={"token": token, "new_password": "NewAdmin@12345"})
+    assert ok.status_code == 200, ok.text
+
+    # A reset link is single-use.
+    reused = client.post("/api/auth/reset-password", json={"token": token, "new_password": "Another@12345"})
+    assert reused.status_code == 400
+
+    assert client.post("/api/auth/login", json={"email": "admin@teampulse.com", "password": "Admin@12345!"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "admin@teampulse.com", "password": "NewAdmin@12345"}).status_code == 200
+
+    # Unknown emails get the same generic answer (no account enumeration).
+    unknown = client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+    assert unknown.status_code == 200
+    assert unknown.json() == generic.json()
+
+
+def test_public_seo_endpoints(test_env):
+    client, _ = test_env
+    robots = client.get("/robots.txt")
+    assert robots.status_code == 200
+    assert "Sitemap:" in robots.text and "Disallow: /api/" in robots.text
+
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.status_code == 200
+    assert "<urlset" in sitemap.text and "<loc>" in sitemap.text
+
+    llms = client.get("/llms.txt")
+    assert llms.status_code == 200
+    assert llms.text.startswith("# Fryday")
+    assert "## Links" in llms.text
+
+    index = client.get("/")
+    assert index.status_code == 200
+    assert 'property="og:title"' in index.text
+    assert "application/ld+json" in index.text
+    assert "FAQPage" in index.text
+    assert 'rel="canonical"' in index.text
 
 
 def test_app_shell_and_download_metadata_are_public(test_env):

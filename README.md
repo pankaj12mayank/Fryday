@@ -11,7 +11,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, an i
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.141-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-95%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-97%20passing-brightgreen">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f">
   <img alt="Powered by SSP" src="https://img.shields.io/badge/powered%20by-SSP-ff6b35">
 </p>
@@ -402,13 +402,13 @@ Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks 
 ## Testing & quality
 
 ```bash
-pytest -q                              # 95 passed (SQLite)
-TEST_DATABASE_URL=postgresql+psycopg2://... pytest -q   # 95 passed (PostgreSQL)
+pytest -q                              # 97 passed (SQLite)
+TEST_DATABASE_URL=postgresql+psycopg2://... pytest -q   # 97 passed (PostgreSQL)
 ruff check app scripts tests           # All checks passed
 mypy app --ignore-missing-imports      # no errors
 ```
 
-- **95 tests** across 20 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, three-gate monthly sign-off guards, uploads & parsers, upload/backup deletion locks, unified activity logs, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, PWA metadata, and a full QA regression.
+- **97 tests** across 20 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, three-gate monthly sign-off guards, uploads & parsers, upload/backup deletion locks, unified activity logs, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, PWA metadata, and a full QA regression.
 - Locally the suite can use temporary SQLite for fast loops; **CI always runs it against PostgreSQL 16** via `TEST_DATABASE_URL`, so production-only behaviour is exercised too.
 - CI (`.github/workflows/ci-deploy.yml`) gates on `ruff`, `mypy`, JS syntax, and the PostgreSQL test suite on every push/PR, then builds and pushes the image on `main`.
 
@@ -486,6 +486,7 @@ A full A-to-Z review â€” architecture, security, RBAC/scoping, tests, ops, 
 - [Simplification & Challenge Plan](docs/FRYDAY_SIMPLIFICATION_AND_CHALLENGE_PLAN.md)
 - [QA Test Report](docs/TEST_REPORT.md)
 - [Final Audit - 2026-12](docs/FINAL_AUDIT_2026-12.md)
+- [Product Launch & Monetization Plan](docs/PRODUCT_LAUNCH_AND_MONETIZATION.md)
 
 > Note: some older docs still reference legacy role names (`admin`/`pmo`/`manager`) and an Nginx/8443 proxy. The **source of truth** is this README plus the code: roles are `super_admin`, `project_manager`, `hr`, `employee`, and the proxy is **Caddy** on `80/443`. See finding **F7** in the audit report.
 

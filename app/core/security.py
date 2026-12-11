@@ -7,6 +7,7 @@ environments. Legacy ``$2b$`` hashes remain valid; new hashes use ``$2b$`` via
 """
 
 from datetime import UTC, datetime, timedelta
+import hashlib
 import secrets
 
 import bcrypt
@@ -165,6 +166,43 @@ def create_access_token(data: dict | None = None, expires_delta: timedelta | Non
     expire = utcnow() + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire, "iat": utcnow(), "type": "access"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
+
+
+PASSWORD_RESET_PURPOSE = "password_reset"
+
+
+def _password_fingerprint(password_hash: str) -> str:
+    """Short fingerprint so a reset link dies as soon as the password changes."""
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:16]
+
+
+def create_password_reset_token(user: User) -> str:
+    """Signed, 30-minute, single-use password reset token (no session is created)."""
+    settings = get_settings()
+    now = utcnow()
+    payload = {
+        "sub": str(user.id),
+        "purpose": PASSWORD_RESET_PURPOSE,
+        "pwh": _password_fingerprint(user.password_hash),
+        "iat": now,
+        "exp": now + timedelta(minutes=30),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm="HS256")
+
+
+def decode_password_reset_token(token: str) -> dict:
+    """Validate a reset token; raises 400 for anything that is not a live reset token."""
+    try:
+        payload = jwt.decode(token, get_settings().SECRET_KEY, algorithms=["HS256"])
+    except jwt.PyJWTError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired.") from exc
+    if payload.get("purpose") != PASSWORD_RESET_PURPOSE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired.")
+    return payload
+
+
+def password_reset_fingerprint(password_hash: str) -> str:
+    return _password_fingerprint(password_hash)
 
 
 def create_refresh_token(data: dict, expires_delta: timedelta | None = None) -> str:

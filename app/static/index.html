@@ -3,8 +3,84 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Fryday</title>
+  <title>Fryday – HR & PMO Operations Platform</title>
+  <meta
+    name="description"
+    content="Fryday unifies Scrum reports, HRMS attendance, EOD updates, tasks and blockers into one exception-first HR & PMO workspace with evidence-linked evaluations and a three-gate monthly sign-off."
+  />
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="SSP" />
+  <link rel="canonical" href="/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Fryday" />
+  <meta property="og:title" content="Fryday – HR & PMO Operations Platform" />
+  <meta
+    property="og:description"
+    content="Attendance, delivery, evaluations and audited sign-off in one role-safe workspace. Installable on desktop and mobile, with an offline queue that syncs on reconnect."
+  />
+  <meta property="og:image" content="/static/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Fryday – HR & PMO Operations Platform" />
+  <meta
+    name="twitter:description"
+    content="One exception-first workspace for HR and PMO: attendance, delivery, evidence-linked evaluations and audited monthly sign-off."
+  />
+  <meta name="twitter:image" content="/static/og-image.png" />
   <meta name="theme-color" content="#0f1115" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareApplication",
+          "name": "Fryday",
+          "applicationCategory": "BusinessApplication",
+          "operatingSystem": "Web, Windows, macOS, Android",
+          "description": "HR and PMO operations platform for attendance, delivery, evidence-linked evaluations and audited monthly sign-off.",
+          "creator": { "@type": "Organization", "name": "SSP" },
+          "featureList": [
+            "Scrum, HRMS and EOD ingestion with human-reviewed matching",
+            "Exception-first daily HR and PMO cockpit",
+            "Six-parameter HR and eight-parameter PMO evaluations",
+            "Three-gate monthly sign-off (HR, PMO, management)",
+            "Role-scoped access, encrypted secrets and audit logs",
+            "Installable PWA and Windows desktop app with offline support"
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is Fryday?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Fryday is an HR and PMO operations platform that turns Scrum reports, attendance, EOD updates, tasks and blockers into one exception-first review workspace with evidence-linked evaluations and audited sign-off."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Who is Fryday for?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "HR teams, PMO and project managers, delivery leaders and employees in service or project organisations. Each role sees only what it is allowed to see."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does Fryday work offline?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. It installs as a PWA (and a Windows desktop app). The app shell and recent views stay available offline, and queued operational updates sync when the connection returns."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/static/favicon.ico" />
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
@@ -129,6 +205,27 @@
           <div class="em" id="oe" style="margin-bottom:12px"></div>
           <button type="button" class="btn pri" id="vf" style="width:100%;padding:12px">Verify &amp; continue</button>
           <button type="button" class="btn" id="bk2" style="width:100%;margin-top:8px">← Back</button>
+        </div>
+
+        <div id="s3" style="display:none">
+          <h2 style="margin:0 0 4px;font-size:26px">Choose a new password</h2>
+          <p class="mu" style="margin:0 0 14px">Your reset link is valid for 30 minutes and can be used once.</p>
+          <form id="reset-form" novalidate>
+            <input type="hidden" id="reset-token" />
+            <div class="fd" id="f3">
+              <label for="rpw">New password</label>
+              <input id="rpw" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f4">
+              <label for="rpw2">Confirm password</label>
+              <input id="rpw2" type="password" autocomplete="new-password" placeholder="Repeat the new password" required />
+              <div class="em"></div>
+            </div>
+            <div id="reset-error" class="alert alert-er hidden mb"></div>
+            <button type="submit" class="btn pri" style="width:100%;padding:12px">Update password</button>
+            <button type="button" class="btn" id="reset-cancel" style="width:100%;margin-top:8px">← Back to sign in</button>
+          </form>
         </div>
         <p class="login-credit">© 2026 Fryday · Powered by SSP</p>
       </div>

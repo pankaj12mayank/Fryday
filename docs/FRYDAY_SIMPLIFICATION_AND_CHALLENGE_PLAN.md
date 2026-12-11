@@ -24,7 +24,7 @@ Messy inputs (Scrum PDF/Excel, HRMS attendance Excel, bulk EOD text, tasks/block
 | Frontend | Vanilla JS SPA (no build step), Chart.js |
 | Auth | bcrypt, JWT, DB-backed sessions, CSRF double-submit, TOTP 2FA, login lockout |
 | Ops | Docker: `app`, `worker` (APScheduler), `db`, `proxy` (Caddy) |
-| Quality | 95 tests, ruff, mypy, JS syntax gate |
+| Quality | 97 tests, ruff, mypy, JS syntax gate |
 
 **Roles (4):** `super_admin`, `project_manager` (PMO), `hr`, `employee`
 

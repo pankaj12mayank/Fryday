@@ -7,7 +7,7 @@ Scope: the full repository at commit `5cd9d6d` plus the follow-up fixes in this 
 
 | Gate | Result |
 |---|---|
-| Pytest (20 modules) | 95 passed |
+| Pytest (20 modules) | 97 passed |
 | Ruff | All checks passed |
 | Mypy | No issues in 65 source files |
 | JS syntax (`node --check`, all app/native scripts) | Passed |
@@ -45,6 +45,8 @@ Scope: the full repository at commit `5cd9d6d` plus the follow-up fixes in this 
 17. **Employee matching** now searches the whole scoped directory by name, code, email or department, marks same-name employees and suggests a match when unambiguous.
 18. **Connection tests** are one per source with inline results, and always report the real backend outcome.
 19. **Stale UI after deploy.** The service worker cache version is bumped per release so clients pick up new assets.
+20. **No self-service password recovery.** Added a single-use, 30-minute signed reset link (email), generic responses to prevent account enumeration, and full session revocation on reset.
+21. **No public discovery surface.** Added SEO/GEO essentials: descriptive metadata, Open Graph/Twitter cards, a generated social image, JSON-LD (SoftwareApplication + FAQ), `robots.txt`, `sitemap.xml` and `llms.txt`.
 
 ## 3. Open risks
 
@@ -55,6 +57,8 @@ Scope: the full repository at commit `5cd9d6d` plus the follow-up fixes in this 
 | Medium | MCP is a REST-style tool API (`/tools`, `/tools/call`), not JSON-RPC MCP | Document the adapter, or implement a JSON-RPC/SSE transport |
 | Medium | MCP rate limiting is in-memory per process | Move to Redis if multiple workers serve MCP |
 | Medium | Google Drive "test connection" validates credential format only | Add the OAuth consent flow to make it a live check |
+| Medium | `/api/auth/forgot-password` has no per-IP rate limit | Add a limiter (Redis/slowapi) before public launch |
+| Low | New accounts are admin-created; email verification is not implemented | Add it with self-serve signup |
 | Low | Backups live on the host volume unless external storage is configured | Configure S3/external backup storage for disaster recovery |
 | Low | Browser E2E checks are manual (Playwright scripts, not in CI) | Add a CI Playwright job for the critical flows |
 | Low | Tests default to SQLite | Keep `TEST_DATABASE_URL` on PostgreSQL in CI (already supported) |

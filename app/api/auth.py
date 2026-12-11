@@ -1,6 +1,7 @@
 """Authentication, server-side session management, CSRF issuance, and user RBAC endpoints."""
 
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -14,11 +15,14 @@ from app.core.security import (
     CSRF_COOKIE_NAME,
     create_2fa_challenge_token,
     create_access_token,
+    create_password_reset_token,
     decode_2fa_challenge_token,
+    decode_password_reset_token,
     ensure_password_policy,
     generate_csrf_token,
     get_current_user,
     hash_password,
+    password_reset_fingerprint,
     require_roles,
     verify_password,
 )
@@ -28,7 +32,9 @@ from app.models.user import VALID_ROLES, User, UserSession
 from app.services.challenge_service import record_repeatable_event
 from app.schemas.auth import (
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
+    ResetPasswordRequest,
     SessionOut,
     TokenResponse,
     TwoFactorCodeRequest,
@@ -40,6 +46,7 @@ from app.schemas.auth import (
     UserCreate,
     UserUpdate,
 )
+from app.services.email_service import send_email
 from app.services.settings_service import SecurityPolicy, get_security_policy
 
 router = APIRouter(tags=["Authentication & Users"])
@@ -574,6 +581,86 @@ def change_password(
     log_audit(db, action="CHANGE_PASSWORD", entity_type="user", entity_id=current_user.id, user=current_user, request=request)
     db.commit()
     return {"message": "Password updated successfully."}
+
+
+@router.post("/auth/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Email a single-use reset link. The response is always generic (no account enumeration)."""
+    generic = {"message": "If an active account exists for this email, a reset link has been sent."}
+    user = db.query(User).filter(User.email == payload.email, User.is_active.is_(True)).first()
+    if not user:
+        return generic
+
+    token = create_password_reset_token(user)
+    base = str(request.base_url).rstrip("/")
+    link = f"{base}/?reset={quote(token)}"
+    html = (
+        f"<p>Hello {user.full_name},</p>"
+        "<p>Use the link below to reset your Fryday password. It expires in 30 minutes and works once.</p>"
+        f'<p><a href="{link}">Reset password</a></p>'
+        "<p>If you did not request this, you can ignore this email.</p>"
+    )
+    sent = False
+    reason: str | None = None
+    try:
+        result = send_email(
+            db,
+            to=user.email,
+            subject="Reset your Fryday password",
+            html_body=html,
+            text_body=f"Reset your Fryday password (valid 30 minutes): {link}",
+        )
+        sent = bool(result.get("sent"))
+        reason = result.get("reason")
+    except Exception as exc:  # noqa: BLE001 - never leak SMTP errors to the caller
+        reason = f"{type(exc).__name__}: {exc}"[:200]
+
+    log_audit(
+        db,
+        action="PASSWORD_RESET_REQUESTED",
+        entity_type="user",
+        entity_id=user.id,
+        details={"email_sent": sent, "reason": reason},
+        request=request,
+    )
+    db.commit()
+    return generic
+
+
+@router.post("/auth/reset-password")
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Consume a reset token, set the new password and revoke every session."""
+    data = decode_password_reset_token(payload.token)
+    try:
+        user_id = int(str(data.get("sub")))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired.") from exc
+
+    user = db.get(User, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired.")
+    if password_reset_fingerprint(user.password_hash) != data.get("pwh"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This reset link has already been used. Request a new one.",
+        )
+
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.new_password, min_length=policy.password_min_length)
+    user.password_hash = hash_password(payload.new_password)
+    for sess in db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).all():
+        sess.is_revoked = True
+    log_audit(db, action="PASSWORD_RESET_COMPLETED", entity_type="user", entity_id=user.id, user=user, request=request)
+    db.commit()
+    return {"message": "Password reset successfully. Sign in with your new password."}
 
 
 @router.get("/users", response_model=list[UserBrief])

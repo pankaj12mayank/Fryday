@@ -2,15 +2,15 @@
 
 **Environment Tested**:
 - **Application**: Fryday – HR & PMO Performance Management System
-- **Automated Test Runner**: `pytest -q` (95 tests; SQLite by default, or PostgreSQL when `TEST_DATABASE_URL` is set)
+- **Automated Test Runner**: `pytest -q` (97 tests; SQLite by default, or PostgreSQL when `TEST_DATABASE_URL` is set)
 - **Live Integration Deployment**: Docker Compose (`postgres:16-alpine` + FastAPI/Uvicorn + `tesseract-ocr`) at `http://127.0.0.1:8080`
 
-> **Current status (2026-12-11):** the suite runs **95 passed** and CI executes it against a real **PostgreSQL 16** service (`TEST_DATABASE_URL`), plus `ruff`, `mypy`, and a JavaScript syntax check. See `README.md` and `docs/FINAL_AUDIT_2026-12.md` for the authoritative, up-to-date picture. Earlier revisions of this report counted 18 and then 36 tests.
+> **Current status (2026-12-11):** the suite runs **97 passed** and CI executes it against a real **PostgreSQL 16** service (`TEST_DATABASE_URL`), plus `ruff`, `mypy`, and a JavaScript syntax check. See `README.md` and `docs/FINAL_AUDIT_2026-12.md` for the authoritative, up-to-date picture. Earlier revisions of this report counted 18 and then 36 tests.
 
 ---
 
 ## 1. Automated Regression Suite (`pytest -q`)
-**Result**: **95 passed, 0 failed** (8-12 min, SQLite locally; PostgreSQL 16 in CI)
+**Result**: **97 passed, 0 failed** (8-12 min, SQLite locally; PostgreSQL 16 in CI)
 
 | Test File | Scope Verified | Status |
 |---|---|---|

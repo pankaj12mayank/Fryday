@@ -250,6 +250,11 @@ async function refreshNotificationsCount() {
 }
 
 async function checkSession() {
+  if (new URLSearchParams(window.location.search).get("reset")) {
+    // A reset link must open the reset panel, even if a session is stored.
+    showAuth();
+    return;
+  }
   const token = getToken();
   if (!token) {
     showAuth();
@@ -473,7 +478,77 @@ function initLoginScreen() {
   };
   $("#eye")?.addEventListener("click", toggleEye);
 
-  $("#fg").onclick = () => toast("Contact your Super Admin to reset your Fryday password.", "wr");
+  $("#fg").onclick = () => {
+    openModal(
+      "Reset your password",
+      `<form id="forgot-form" class="form-stack">
+        <p class="mu" style="margin:0;font-size:13px">Enter your work email. If an active account exists, we will send a single-use reset link (valid for 30 minutes).</p>
+        <div class="form-group"><label for="fg-em">Work email</label><input id="fg-em" type="email" required placeholder="name@company.com" autocomplete="username" /></div>
+        <button type="submit" class="btn pri">Send reset link</button>
+      </form>`
+    );
+    document.getElementById("forgot-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const email = document.getElementById("fg-em").value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) {
+        toast("Enter a valid work email address.", "wr");
+        return;
+      }
+      try {
+        const res = await apiFetch("/api/auth/forgot-password", { method: "POST", body: { email } });
+        closeModal();
+        toast(res.message, "in");
+      } catch (err) {
+        toast(err.message, "er");
+      }
+    });
+  };
+
+  // Password reset link (?reset=...): show the reset panel instead of sign-in.
+  const resetToken = new URLSearchParams(window.location.search).get("reset");
+  if (resetToken) {
+    $("#s1").style.display = "none";
+    $("#s2").style.display = "none";
+    $("#s3").style.display = "block";
+    $("#reset-token").value = resetToken;
+  }
+
+  const leaveReset = () => {
+    window.history.replaceState({}, "", window.location.pathname);
+    $("#s3").style.display = "none";
+    $("#s1").style.display = "block";
+    $("#reset-error")?.classList.add("hidden");
+  };
+  $("#reset-cancel")?.addEventListener("click", leaveReset);
+
+  $("#reset-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const errBox = $("#reset-error");
+    errBox.classList.add("hidden");
+    const pw = $("#rpw").value;
+    const pw2 = $("#rpw2").value;
+    if (pw.length < 8) {
+      errBox.textContent = "Password must be at least 8 characters long.";
+      errBox.classList.remove("hidden");
+      return;
+    }
+    if (pw !== pw2) {
+      errBox.textContent = "The two passwords do not match.";
+      errBox.classList.remove("hidden");
+      return;
+    }
+    try {
+      const res = await apiFetch("/api/auth/reset-password", {
+        method: "POST",
+        body: { token: $("#reset-token").value, new_password: pw },
+      });
+      leaveReset();
+      toast(res.message, "ok");
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove("hidden");
+    }
+  });
 
   $("#bk2").onclick = () => {
     pending2faToken = null;
