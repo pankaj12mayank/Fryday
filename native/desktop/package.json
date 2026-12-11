@@ -1,6 +1,6 @@
 {
   "name": "fryday-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Fryday desktop shell for Windows",
   "main": "main.js",
@@ -22,16 +22,22 @@
     "asar": true,
     "files": ["main.js", "preload.js", "offline.html", "config.json", "package.json"],
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "assets"
     },
     "win": {
       "target": ["nsis"],
+      "icon": "icon.ico",
       "artifactName": "Fryday-Setup-Windows.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "perMachine": false
+      "perMachine": false,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "installerHeaderIcon": "icon.ico",
+      "shortcutName": "Fryday"
     }
   }
 }

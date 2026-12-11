@@ -1,4 +1,4 @@
-﻿# Fryday
+# Fryday
 
 ### HR + PMO operations, audited end to end.
 
@@ -389,7 +389,7 @@ Fryday is installable from the login page via **Download or install app**. The b
 | Windows 10/11 | `Fryday-Setup-Windows.exe` | `native/desktop` (Electron) |
 | Android / iOS | Browser install (PWA) | No package needed |
 
-Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md).
+Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md). The current desktop package is **version 1.1.0**, built with the Fryday app icon; code signing is enabled when `CSC_LINK` / `CSC_KEY_PASSWORD` are provided.
 
 **Offline behavior**
 - The service worker caches the app shell and recent API reads (per signed-in token) so installed sessions can reopen without a connection.
@@ -402,8 +402,8 @@ Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks 
 ## Testing & quality
 
 ```bash
-pytest -q                              # 36 passed (SQLite)
-TEST_DATABASE_URL=postgresql+psycopg2://... pytest -q   # 36 passed (PostgreSQL)
+pytest -q                              # 95 passed (SQLite)
+TEST_DATABASE_URL=postgresql+psycopg2://... pytest -q   # 95 passed (PostgreSQL)
 ruff check app scripts tests           # All checks passed
 mypy app --ignore-missing-imports      # no errors
 ```
@@ -481,8 +481,11 @@ A full A-to-Z review â€” architecture, security, RBAC/scoping, tests, ops, 
 - [Product Requirements (PRD)](docs/FRYDAY_PRD.md)
 - [Workscope](docs/FRYDAY_WORKSCOPE.md)
 - [MCP Integration](docs/MCP.md)
+- [Challenges, Levels & Resets](docs/CHALLENGES.md)
+- [Upload, Matching & Batch Status Workflow](docs/UPLOAD_MATCHING_WORKFLOW.md)
 - [Simplification & Challenge Plan](docs/FRYDAY_SIMPLIFICATION_AND_CHALLENGE_PLAN.md)
 - [QA Test Report](docs/TEST_REPORT.md)
+- [Final Audit - 2026-12](docs/FINAL_AUDIT_2026-12.md)
 
 > Note: some older docs still reference legacy role names (`admin`/`pmo`/`manager`) and an Nginx/8443 proxy. The **source of truth** is this README plus the code: roles are `super_admin`, `project_manager`, `hr`, `employee`, and the proxy is **Caddy** on `80/443`. See finding **F7** in the audit report.
 

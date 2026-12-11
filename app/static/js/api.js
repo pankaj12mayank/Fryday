@@ -1,4 +1,4 @@
-﻿// Centralized API client for Fryday with CSRF token handling and session management
+// Centralized API client for Fryday with CSRF token handling and session management
 
 import { enqueueMutation, isQueueableMutation } from "./offline.js";
 
@@ -15,7 +15,7 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || localStorage.getItem("teampulse_token");
 }
 
-export function getCsrfToken() {
+function getCsrfToken() {
   return getCookie("Fryday_csrf") || getCookie("teampulse_csrf") || localStorage.getItem(CSRF_KEY);
 }
 

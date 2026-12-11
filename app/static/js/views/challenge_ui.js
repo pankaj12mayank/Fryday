@@ -13,14 +13,14 @@ function levelProgress(summary) {
 
 function missionIcon(title) {
   const t = String(title || "").toLowerCase();
-  if (t.includes("backup")) return "🛡️";
-  if (t.includes("eod") || t.includes("end of day")) return "📝";
-  if (t.includes("scrum")) return "📄";
-  if (t.includes("review") || t.includes("approve")) return "🔍";
-  if (t.includes("admin") || t.includes("config")) return "⚙️";
-  if (t.includes("task")) return "📌";
-  if (t.includes("kudos")) return "🤝";
-  return "🎯";
+  if (t.includes("backup")) return "ðŸ›¡ï¸";
+  if (t.includes("eod") || t.includes("end of day")) return "ðŸ“";
+  if (t.includes("scrum")) return "ðŸ“„";
+  if (t.includes("review") || t.includes("approve")) return "ðŸ”";
+  if (t.includes("admin") || t.includes("config")) return "âš™ï¸";
+  if (t.includes("task")) return "ðŸ“Œ";
+  if (t.includes("kudos")) return "ðŸ¤";
+  return "ðŸŽ¯";
 }
 
 function missionRow(mission) {
@@ -51,35 +51,38 @@ function missionRow(mission) {
   </div>`;
 }
 
-export function challengeCardHtml(summary) {
+function challengeCardHtml(summary) {
   if (!summary) return "";
   if (summary.enabled === false) {
-    return `<div class="glass card-pad"><div class="card-hd"><h3 style="margin:0;">🔥 Challenges</h3></div><p class="mu" style="font-size:13px;margin:0;">Challenges are turned off for this workspace.</p></div>`;
+    return `<div class="glass card-pad"><div class="card-hd"><h3 style="margin:0;">ðŸ”¥ Challenges</h3></div><p class="mu" style="font-size:13px;margin:0;">Challenges are turned off for this workspace.</p></div>`;
   }
   const stats = summary.stats || {};
+  const daily = (summary.today_missions || []).slice(0, 2);
   const weekly = (summary.weekly_missions || []).slice(0, 3);
   const badges = (summary.badges || []).slice(0, 5);
   const xp = Number(stats.xp_total) || 0;
   return `<div class="glass card-pad ch-card">
     <div class="card-hd">
-      <h3 style="margin:0;">🔥 Challenges</h3>
+      <h3 style="margin:0;">ðŸ”¥ Challenges</h3>
       <button type="button" class="btn btn-sm" data-ch-open>View all</button>
     </div>
     <div class="ch-hero">
       <div class="ch-streak">
-        <span class="ch-streak-flame" aria-hidden="true">🔥</span>
+        <span class="ch-streak-flame" aria-hidden="true">ðŸ”¥</span>
         <b>${Number(stats.current_streak) || 0}</b>
         <span>day streak</span>
       </div>
       <div class="ch-level">
         <div class="ch-level-top">
-          <strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong>
+          <strong>Level ${esc(stats.level)} Â· ${esc(summary.level_title)}</strong>
           <span class="tag ne">${xp} XP</span>
         </div>
         <div class="ch-bar"><i style="width:${levelProgress(summary)}%"></i></div>
         <div class="mu ch-level-next">${summary.next_level_xp ? `Next level at ${esc(summary.next_level_xp)} XP` : "Max level reached"}</div>
       </div>
     </div>
+    <div class="ch-section-title">TODAY</div>
+    ${daily.length ? daily.map(missionRow).join("") : `<div class="mu" style="font-size:12.5px;">No daily missions.</div>`}
     <div class="ch-section-title">THIS WEEK</div>
     ${weekly.length ? weekly.map(missionRow).join("") : `<div class="mu" style="font-size:12.5px;">No missions this week.</div>`}
     ${badges.length ? `<div class="ch-badges">${badges.map((b) => `<span class="ch-badge" title="${esc(b.title)}">${esc(b.icon)}</span>`).join("")}</div>` : ""}
@@ -94,10 +97,10 @@ function drawerHtml(summary) {
   const stats = summary.stats || {};
   return `
     <div class="ch-hero">
-      <div class="ch-streak"><span class="ch-streak-flame" aria-hidden="true">🔥</span><b>${Number(stats.current_streak) || 0}</b><span>streak</span></div>
+      <div class="ch-streak"><span class="ch-streak-flame" aria-hidden="true">ðŸ”¥</span><b>${Number(stats.current_streak) || 0}</b><span>streak</span></div>
       <div class="ch-level">
         <div class="ch-level-top">
-          <strong>Level ${esc(stats.level)} · ${esc(summary.level_title)}</strong>
+          <strong>Level ${esc(stats.level)} Â· ${esc(summary.level_title)}</strong>
           <span class="tag ne">${esc(stats.xp_total)} XP</span>
         </div>
         <div class="ch-bar"><i style="width:${levelProgress(summary)}%"></i></div>
@@ -107,9 +110,10 @@ function drawerHtml(summary) {
     <h3 style="margin-top:18px;">How levels &amp; resets work</h3>
     <div class="ch-howto">
       <ul>
-        <li><strong>8 levels:</strong> Rookie (0 XP) → Contributor (100) → Performer (250) → Achiever (500) → Champion (900) → Legend (1,500) → Master (2,400) → Fryday Icon (3,600). XP never resets; levels only go up.</li>
-        <li><strong>Role-specific missions:</strong> you only see missions for your role. Daily missions reset at midnight, weekly missions run Monday–Sunday, monthly missions follow the calendar month (organization timezone).</li>
+        <li><strong>8 levels:</strong> Rookie (0 XP) â†’ Contributor (100) â†’ Performer (250) â†’ Achiever (500) â†’ Champion (900) â†’ Legend (1,500) â†’ Master (2,400) â†’ Fryday Icon (3,600). XP never resets; levels only go up.</li>
+        <li><strong>Role-specific missions:</strong> you only see missions for your role. Daily missions reset at midnight, weekly missions run Mondayâ€“Sunday, monthly missions follow the calendar month (organization timezone).</li>
         <li><strong>Streaks:</strong> a working day without activity resets the streak. Weekends, holidays and approved leave are excused.</li>
+        <li><strong>When a mission is done:</strong> its XP bonus is added, your level and badges update automatically, and the team leaderboard moves with you. XP and badges never reset.</li>
       </ul>
     </div>
     <h3 style="margin-top:18px;">Today</h3>${missionList(summary.today_missions)}
@@ -125,16 +129,16 @@ function drawerHtml(summary) {
     </div>
     <h3 style="margin-top:18px;">Give kudos</h3>
     <form id="ch-kudos-form" class="form-stack">
-      <select name="to_user_id" id="ch-kudos-to" required><option value="">Loading…</option></select>
+      <select name="to_user_id" id="ch-kudos-to" required><option value="">Loadingâ€¦</option></select>
       <input name="message" minlength="2" maxlength="280" placeholder="What did they do? (max 280 chars)" required />
       <button class="btn pri btn-sm" type="submit">Send kudos</button>
     </form>
     <h3>Kudos received</h3>
-    <div id="ch-kudos-list" class="mu">Loading…</div>
+    <div id="ch-kudos-list" class="mu">Loadingâ€¦</div>
     <h3>Season history</h3>
-    <div id="ch-seasons" class="mu">Loading…</div>
+    <div id="ch-seasons" class="mu">Loadingâ€¦</div>
     <h3 style="margin-top:18px;">Team leaderboard</h3>
-    <div id="ch-lb"><div class="mu">Loading…</div></div>
+    <div id="ch-lb"><div class="mu">Loadingâ€¦</div></div>
   `;
 }
 
@@ -144,7 +148,7 @@ async function loadKudosRecipients() {
   try {
     const people = await apiFetch("/api/challenges/kudos/recipients");
     select.innerHTML = people.length
-      ? people.map((p) => `<option value="${p.user_id}">${esc(p.full_name)} · ${esc(p.department || p.role)}</option>`).join("")
+      ? people.map((p) => `<option value="${p.user_id}">${esc(p.full_name)} Â· ${esc(p.department || p.role)}</option>`).join("")
       : `<option value="">No one in your scope</option>`;
   } catch (err) {
     select.innerHTML = `<option value="">${esc(err.message)}</option>`;
@@ -160,7 +164,7 @@ async function loadKudosList() {
       ? rows
           .map(
             (k) => `<div class="ev-box" style="margin-bottom:6px;">
-              <strong>${esc(k.from_name)}</strong> <span class="mu">· ${esc((k.category || "").replace(/_/g, " "))}</span>
+              <strong>${esc(k.from_name)}</strong> <span class="mu">Â· ${esc((k.category || "").replace(/_/g, " "))}</span>
               <div>${esc(k.message)}</div>
             </div>`
           )
@@ -187,7 +191,7 @@ async function loadSeasons() {
   }
 }
 
-export async function openChallengeDrawer(summary) {
+async function openChallengeDrawer(summary) {
   openDrawer("Challenges & Recognition", drawerHtml(summary));
 
   document.getElementById("ch-kudos-form")?.addEventListener("submit", async (ev) => {
@@ -198,7 +202,7 @@ export async function openChallengeDrawer(summary) {
         method: "POST",
         body: { to_user_id: Number(form.get("to_user_id")), message: form.get("message") },
       });
-      toast("Kudos sent 🎉", "ok");
+      toast("Kudos sent ðŸŽ‰", "ok");
       ev.target.reset();
       loadKudosRecipients();
       loadKudosList();
@@ -222,7 +226,7 @@ export async function openChallengeDrawer(summary) {
     lb.innerHTML = board.teams.length
       ? `${
           board.my_team
-            ? `<div class="mu" style="margin-bottom:6px;">Your team: <strong>${esc(board.my_team)}</strong>${board.my_rank ? ` · rank #${esc(board.my_rank)}` : ""}</div>`
+            ? `<div class="mu" style="margin-bottom:6px;">Your team: <strong>${esc(board.my_team)}</strong>${board.my_rank ? ` Â· rank #${esc(board.my_rank)}` : ""}</div>`
             : ""
         }
         <div class="tw"><table>
@@ -244,7 +248,7 @@ export async function openChallengeDrawer(summary) {
   }
 }
 
-export function celebrate() {
+function celebrate() {
   const colors = ["#ff6b35", "#ffb020", "#2dd4bf", "#fbbf24", "#f87171"];
   const wrap = document.createElement("div");
   wrap.className = "ch-confetti";
@@ -284,13 +288,22 @@ function checkNewlyCompleted(summary) {
 }
 
 function paintSidebarChip(summary) {
+  sidebarChipStats = summary?.stats || null;
   const foot = document.querySelector("#sb .sb-foot");
   if (!foot || foot.querySelector(".ch-side")) return;
-  const stats = summary.stats || {};
-  foot.insertAdjacentHTML(
-    "beforeend",
-    `<div class="ch-side"><span class="tag wr">🔥 ${Number(stats.current_streak) || 0}</span><span class="tag ne">⭐ L${Number(stats.level) || 1}</span></div>`
-  );
+  const chip = challengeSidebarChip();
+  if (!chip) return;
+  const credit = foot.querySelector(".sb-credit");
+  if (credit) credit.insertAdjacentHTML("beforebegin", chip);
+  else foot.insertAdjacentHTML("beforeend", chip);
+}
+
+let sidebarChipStats = null;
+
+/** Streak/level chip reused by every sidebar rebuild, not just the Today view. */
+export function challengeSidebarChip() {
+  if (!sidebarChipStats) return "";
+  return `<div class="ch-side"><span class="tag wr">ðŸ”¥ ${Number(sidebarChipStats.current_streak) || 0}</span><span class="tag ne">â­ L${Number(sidebarChipStats.level) || 1}</span></div>`;
 }
 
 /** Load the challenge summary and fill the Today slot (plus sidebar chip + celebration). */

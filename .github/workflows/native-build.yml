@@ -11,15 +11,9 @@ permissions:
 
 jobs:
   desktop:
-    name: Desktop (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Desktop (Windows)
+    runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: fryday-windows
     defaults:
       run:
         working-directory: native/desktop
@@ -33,13 +27,14 @@ jobs:
       - name: Package desktop app
         env:
           FRYDAY_URL: ${{ secrets.FRYDAY_URL || 'https://fryday.example.com' }}
-        run: npm run dist
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: npm run dist:win
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: |
-            native/desktop/release/*.exe
+          name: fryday-windows
+          path: native/desktop/release/*.exe
           if-no-files-found: error
 
   publish:

@@ -754,8 +754,6 @@ export async function renderConfigCenterView(container, { user }) {
   await load();
 }
 
-export const renderSettingsView = renderConfigCenterView;
-
 async function renderTwoFactorCard(container) {
   const card = container.querySelector("#tfa-card");
   if (!card) return;

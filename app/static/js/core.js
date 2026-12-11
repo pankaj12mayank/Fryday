@@ -103,9 +103,6 @@ export function toast(msg, type = "info") {
   }, 3000);
 }
 
-/* Backwards-compatible alias for clean migration */
-export const showToast = toast;
-
 /* Glass Confirm Modal (supports danger variant) */
 export function confirmBox(title, msg, onOk, danger = false) {
   const cf = $("#cf");

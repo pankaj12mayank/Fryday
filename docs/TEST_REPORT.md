@@ -2,15 +2,15 @@
 
 **Environment Tested**:
 - **Application**: Fryday – HR & PMO Performance Management System
-- **Automated Test Runner**: `pytest -q` (36 tests; SQLite by default, or PostgreSQL when `TEST_DATABASE_URL` is set)
+- **Automated Test Runner**: `pytest -q` (95 tests; SQLite by default, or PostgreSQL when `TEST_DATABASE_URL` is set)
 - **Live Integration Deployment**: Docker Compose (`postgres:16-alpine` + FastAPI/Uvicorn + `tesseract-ocr`) at `http://127.0.0.1:8080`
 
-> **Current status (2026-12-09):** the suite now runs **36 passed** and CI executes it against a real **PostgreSQL 16** service (`TEST_DATABASE_URL`), plus `ruff`, `mypy`, and a JavaScript syntax check. See `README.md` and `docs/AUDIT_REPORT.md` for the authoritative, up-to-date picture. Earlier revisions of this report counted 18 tests on SQLite only.
+> **Current status (2026-12-11):** the suite runs **95 passed** and CI executes it against a real **PostgreSQL 16** service (`TEST_DATABASE_URL`), plus `ruff`, `mypy`, and a JavaScript syntax check. See `README.md` and `docs/FINAL_AUDIT_2026-12.md` for the authoritative, up-to-date picture. Earlier revisions of this report counted 18 and then 36 tests.
 
 ---
 
 ## 1. Automated Regression Suite (`pytest -q`)
-**Result**: **36 passed, 0 failed** (5–6 min, PostgreSQL 16)
+**Result**: **95 passed, 0 failed** (8-12 min, SQLite locally; PostgreSQL 16 in CI)
 
 | Test File | Scope Verified | Status |
 |---|---|---|
@@ -26,6 +26,14 @@
 | `tests/test_prompt10_security_and_rbac.py` | Password complexity, bcrypt hashing, revocable sessions, logout, double-submit CSRF, magic-byte upload validation, 5-role RBAC, DB ZIP backups | PASS |
 | `tests/test_prompt11_qa_full_regression.py` | Historical record immutability across new/duplicate uploads, atomic DB backup restore round-trip, health/metrics & filters | PASS |
 | `tests/test_security_hardening.py` | Login lockout + cooldown expiry, runtime password policy, configurable session timeout, TOTP 2FA enroll/login/disable, `require_2fa` policy, users/employees pagination headers | PASS |
+| `tests/test_ai_providers.py` | AI provider pool CRUD, activation/rotation, secret masking | PASS |
+| `tests/test_business_days.py` | Working-day resolution, holidays and leave-excused days | PASS |
+| `tests/test_challenges.py` | XP events, missions, streaks, badges, kudos and leaderboard | PASS |
+| `tests/test_config_center.py` | Per-tab settings, validation, secret masking and connection tests | PASS |
+| `tests/test_daily_monthly_dashboards_reports.py` | Daily/monthly dashboards and report exports | PASS |
+| `tests/test_hardening_activity_and_approvals.py` | Upload/backup delete locks, unified logs, approval gates, MCP token delete, batch status workflow and admin XP | PASS |
+| `tests/test_mcp.py` | MCP token auth, tool execution, scope and rate limiting | PASS |
+| `tests/test_scheduler_jobs.py` | Scheduled job CRUD and default jobs | PASS |
 
 ---
 

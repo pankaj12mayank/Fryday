@@ -10,5 +10,5 @@ if (!/^https?:\/\/[^\s]+$/i.test(url)) {
   console.error("FRYDAY_URL must be a valid http(s) URL.");
   process.exit(1);
 }
-fs.writeFileSync(path.join(__dirname, "config.json"), JSON.stringify({ server_url: url }, null, 2) + "\n");
+fs.writeFileSync(path.join(__dirname, "..", "config.json"), JSON.stringify({ server_url: url }, null, 2) + "\n");
 console.log(`Desktop app will connect to ${url}`);

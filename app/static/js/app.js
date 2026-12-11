@@ -20,6 +20,7 @@ import {
   toast,
 } from "./core.js";
 import { renderAuditLogsView, renderBackupsView, renderConfigCenterView, renderMcpView, renderSmartAssistView, renderUsersView } from "./views/admin.js";
+import { challengeSidebarChip } from "./views/challenge_ui.js";
 import { renderDailyMonitorView } from "./views/daily_monitor.js";
 import { renderEmployeeDashboard } from "./views/employee_dashboard.js";
 import { renderEmployeesView } from "./views/employees.js";
@@ -38,7 +39,7 @@ import { renderTodayView } from "./views/today.js";
 import { renderUploadsView } from "./views/uploads.js";
 
 /* Map backend roles onto Fryday UI taxonomy */
-export function uiRoleKey(backendRole) {
+function uiRoleKey(backendRole) {
   if (backendRole === "super_admin") return "sa";
   if (backendRole === "project_manager") return "pm";
   if (backendRole === "hr") return "hr";
@@ -46,7 +47,7 @@ export function uiRoleKey(backendRole) {
   return "unknown";
 }
 
-export function uiRoleLabel(backendRole) {
+function uiRoleLabel(backendRole) {
   const k = uiRoleKey(backendRole);
   if (k === "sa") return "Super Admin";
   if (k === "pm") return "PMO / Project Manager";
@@ -199,7 +200,7 @@ function buildSidebar() {
 
   const foot = document.createElement("div");
   foot.className = "sb-foot";
-  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div><div class="mu" style="font-size:11.5px">${esc(uiRoleLabel(currentUser.role))}</div><div class="sb-credit">© ${new Date().getFullYear()} SSP · Powered by SSP</div>`;
+  foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div><div class="mu" style="font-size:11.5px">${esc(uiRoleLabel(currentUser.role))}</div>${challengeSidebarChip()}<div class="sb-credit">© ${new Date().getFullYear()} Fryday · Powered by SSP</div>`;
   sb.append(foot);
 }
 
@@ -254,6 +255,10 @@ async function checkSession() {
     showAuth();
     return;
   }
+  // Validate the stored session before painting the sign-in form so a refresh
+  // never flashes the login screen for an already authenticated user.
+  $("#lgn")?.classList.remove("on");
+  loader.show();
   try {
     currentUser = await apiFetch("/api/auth/me");
     showApp();
@@ -269,6 +274,8 @@ async function checkSession() {
       return;
     }
     showAuth();
+  } finally {
+    loader.hide();
   }
 }
 

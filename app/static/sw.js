@@ -1,5 +1,5 @@
 /* Fryday service worker: offline app shell + read-through API cache. */
-const VERSION = "fryday-v5";
+const VERSION = "fryday-v6";
 const SHELL_CACHE = `${VERSION}-shell`;
 const API_CACHE = `${VERSION}-api`;
 const SHELL = [

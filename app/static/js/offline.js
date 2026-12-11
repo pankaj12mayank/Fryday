@@ -109,10 +109,6 @@ export function enqueueMutation({ path, method, body, headers }) {
   return item;
 }
 
-export function clearQueue() {
-  writeQueue([]);
-}
-
 function currentToken() {
   return localStorage.getItem(TOKEN_KEY) || localStorage.getItem("teampulse_token");
 }

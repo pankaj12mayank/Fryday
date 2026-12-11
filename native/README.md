@@ -45,8 +45,20 @@ No native Android build is needed. Fryday installs on Android as a PWA:
 2. Tap **Download or install app** on the login page, then **Install now**, or use Chrome's **Install app** menu.
 3. Sign in once; the app shell and recent views stay available offline.
 
+## Code signing
+
+The Windows installer is signed when a certificate is provided. electron-builder reads:
+
+```powershell
+$env:CSC_LINK = "C:\path\to\certificate.pfx"   # or a base64 value / URL
+$env:CSC_KEY_PASSWORD = "certificate-password"
+npm run dist:win
+```
+
+In CI, add `CSC_LINK` and `CSC_KEY_PASSWORD` as repository secrets. Without a certificate the build is still produced but unsigned, and Windows SmartScreen may warn on first launch. The app icon comes from `native/desktop/assets/icon.ico`, generated from the Fryday logo.
+
 ## CI
 
-`.github/workflows/native-build.yml` builds the Windows desktop package and publishes it to the GitHub release for tags like `v1.0.0`. Set a repository secret `FRYDAY_URL` before running the workflow.
+`.github/workflows/native-build.yml` builds the Windows desktop package and publishes it to the GitHub release for tags like `v1.1.0`. Set a repository secret `FRYDAY_URL` before running the workflow; add `CSC_LINK` / `CSC_KEY_PASSWORD` to sign it.
 
 The download dialog checks `/api/app/downloads`; unpublished platforms show as unavailable instead of linking to a missing file.

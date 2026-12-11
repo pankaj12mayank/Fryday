@@ -346,8 +346,23 @@ def test_admin_action_progresses_challenges(test_env):
     daily = {m["key"]: m for m in summary["today_missions"]}
     weekly = {m["key"]: m for m in summary["weekly_missions"]}
     assert daily["sa_ops_daily"]["progress"] >= 1
+    assert daily["sa_ops_daily"]["status"] == "completed"
     assert weekly["sa_admin_week"]["progress"] >= 1
     assert summary["stats"]["xp_total"] >= 5
+
+    # Five real admin actions complete the weekly mission and pay its bonus.
+    for i in range(4):
+        created = client.post(
+            "/api/users",
+            headers=admin_h,
+            json={"email": f"xp-admin-{i}@co.com", "full_name": f"XP Admin {i}", "password": "Password1!", "role": "hr"},
+        )
+        assert created.status_code == 201, created.text
+    summary = client.get("/api/challenges/me", headers=admin_h).json()
+    weekly = {m["key"]: m for m in summary["weekly_missions"]}
+    assert weekly["sa_admin_week"]["progress"] >= 5
+    assert weekly["sa_admin_week"]["status"] == "completed"
+    assert weekly["sa_admin_week"]["xp_awarded"] == 30
 
 
 def test_app_shell_and_download_metadata_are_public(test_env):
