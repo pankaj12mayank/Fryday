@@ -88,7 +88,7 @@ function drawerHtml(summary) {
     <h3 style="margin-top:18px;">Give kudos</h3>
     <form id="ch-kudos-form" class="form-stack">
       <select name="to_user_id" id="ch-kudos-to" required><option value="">Loading…</option></select>
-      <input name="message" minlength="2" maxlength="280" placeholder="Kis kaam ke liye? (max 280 chars)" required />
+      <input name="message" minlength="2" maxlength="280" placeholder="What did they do? (max 280 chars)" required />
       <button class="btn pri btn-sm" type="submit">Send kudos</button>
     </form>
     <h3>Kudos received</h3>

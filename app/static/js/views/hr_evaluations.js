@@ -379,7 +379,7 @@ export async function renderHrEvaluationsView(container, { user }) {
                           <td style="white-space:nowrap;">
                             <button type="button" class="btn btn-sm hre-view" data-id="${e.id}">Details</button>
                             ${canMutate && e.approval_status !== "approved" && e.parameters?.length ? `<button type="button" class="btn btn-sm hre-edit" data-id="${e.id}">Edit</button>` : ""}
-                            ${canMutate && e.approval_status !== "approved" ? `<button type="button" class="btn pri btn-sm hre-decide" data-id="${e.id}">Approve</button>` : ""}
+                            ${canMutate && !["approved", "rejected"].includes(e.approval_status) ? `<button type="button" class="btn pri btn-sm hre-decide" data-id="${e.id}">Approve</button>` : ""}
                           </td>
                         </tr>`;
                       })
@@ -457,6 +457,10 @@ export async function renderHrEvaluationsView(container, { user }) {
         document.getElementById("hre-dec-form").addEventListener("submit", async (ev) => {
           ev.preventDefault();
           const fd = new FormData(ev.target);
+          if (fd.get("decision") === "rejected" && !String(fd.get("remarks") || "").trim()) {
+            toast("Remarks are required when rejecting an HR evaluation.", "wr");
+            return;
+          }
           try {
             await withLoader(() =>
               apiFetch(`/api/hr-evaluations/${item.id}/decision`, {

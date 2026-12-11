@@ -1,6 +1,7 @@
 import { apiDownload, apiFetch } from "../api.js";
 import {
   closeModal,
+  confirmBox,
   countUp,
   emptyState,
   errorState,
@@ -539,7 +540,7 @@ export async function renderUploadsView(container, { user, params }) {
 
     if (!slice.length) return emptyState("No upload batches recorded yet.");
     return `<table>
-      <thead><tr><th>ID</th><th>Type</th><th>Date</th><th>File</th><th>Total</th><th>Matched</th><th>Unmatched</th><th>Status</th></tr></thead>
+      <thead><tr><th>ID</th><th>Type</th><th>Date</th><th>File</th><th>Total</th><th>Matched</th><th>Unmatched</th><th>Status</th><th>Sign-off</th><th>Action</th></tr></thead>
       <tbody>
         ${slice
           .map(
@@ -552,6 +553,16 @@ export async function renderUploadsView(container, { user, params }) {
               <td>${b.matched_records}</td>
               <td>${b.unmatched_records}</td>
               <td>${statusBadge(b.status)}</td>
+              <td>${
+                b.is_locked
+                  ? `<span class="tag wr" title="${esc(b.lock_reason || "Signed off")}">Locked</span>`
+                  : `<span class="tag ok">Editable</span>`
+              }</td>
+              <td>
+                <div class="actions">
+                  <button type="button" class="btn dg btn-sm batch-del" data-id="${b.id}" data-type="${esc(b.batch_type)}" data-date="${esc(b.report_date)}" ${b.deletable === false || b.is_locked ? "disabled" : ""} title="${b.is_locked ? esc(b.lock_reason || "Signed off") : "Delete this upload and its imported records"}">Delete</button>
+                </div>
+              </td>
             </tr>`
           )
           .join("")}
@@ -665,6 +676,27 @@ export async function renderUploadsView(container, { user, params }) {
       loadAll();
     });
     document.getElementById("up-refresh").addEventListener("click", loadAll);
+    container.querySelectorAll(".batch-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const batchId = btn.dataset.id;
+        const batchType = btn.dataset.type || "upload";
+        const reportDate = btn.dataset.date || "";
+        confirmBox(
+          "Delete this upload batch?",
+          `Delete ${batchType} batch #${batchId} (${reportDate}) and every record imported by it? This is only allowed before any sign-off and cannot be undone.`,
+          async () => {
+            try {
+              await withLoader(() => apiFetch(`/api/uploads/batches/${batchId}`, { method: "DELETE" }));
+              toast("Upload batch deleted.", "ok");
+              loadAll();
+            } catch (err) {
+              toast(err.message, "er");
+            }
+          },
+          true
+        );
+      });
+    });
     document.getElementById("dl-hrms-tpl")?.addEventListener("click", () => {
       withLoader(() => apiDownload("/api/uploads/hrms-template", "fryday_hrms_attendance_template.xlsx")).catch((e) =>
         toast(e.message, "er")
@@ -746,7 +778,11 @@ export async function renderUploadsView(container, { user, params }) {
             },
           })
         );
-        toast(`Scrum committed: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        if (Number(res.total_records) === 0) {
+          toast("No Scrum records were committed. Check the selected rows and overwrite settings.", "in");
+        } else {
+          toast(`Scrum committed: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        }
         filterDate = scrumPreview.report_date;
         scrumPreview = null;
         activeTab = "scrum";
@@ -827,7 +863,11 @@ export async function renderUploadsView(container, { user, params }) {
             },
           })
         );
-        toast(`HRMS imported: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        if (Number(res.total_records) === 0) {
+          toast("No HRMS rows were imported. Check the selected rows and overwrite settings.", "in");
+        } else {
+          toast(`HRMS imported: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        }
         filterDate = hrmsPreview.report_date;
         hrmsPreview = null;
         activeTab = "hrms";
@@ -885,7 +925,11 @@ export async function renderUploadsView(container, { user, params }) {
             },
           })
         );
-        toast(`Bulk EOD saved: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        if (Number(res.total_records) === 0) {
+          toast("No EOD rows were saved. Check the selected rows and overwrite settings.", "in");
+        } else {
+          toast(`Bulk EOD saved: ${res.matched_records}/${res.total_records} matched.`, "ok");
+        }
         filterDate = eodPreview.eod_date;
         eodPreview = null;
         activeTab = "eod";

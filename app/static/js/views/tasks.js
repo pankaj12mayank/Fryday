@@ -126,12 +126,13 @@ export async function renderTasksView(container, { user }) {
         description: fd.get("description").trim() || null,
       };
       try {
+        let res;
         if (isEdit) {
-          await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", body });
-          toast("Task updated.", "ok");
+          res = await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", body });
+          toast(res?.queued ? "Task update saved offline and will sync later." : "Task updated.", res?.queued ? "wr" : "ok");
         } else {
-          await apiFetch("/api/tasks", { method: "POST", body });
-          toast("Task created.", "ok");
+          res = await apiFetch("/api/tasks", { method: "POST", body });
+          toast(res?.queued ? "Task saved offline and will sync later." : "Task created.", res?.queued ? "wr" : "ok");
         }
         closeModal();
         load();
@@ -178,7 +179,7 @@ export async function renderTasksView(container, { user }) {
       ev.preventDefault();
       const fd = new FormData(ev.target);
       try {
-        await apiFetch("/api/blockers", {
+        const res = await apiFetch("/api/blockers", {
           method: "POST",
           body: {
             employee_id: fd.get("employee_id") ? Number(fd.get("employee_id")) : null,
@@ -188,7 +189,7 @@ export async function renderTasksView(container, { user }) {
             description: fd.get("description").trim() || null,
           },
         });
-        toast("Blocker logged.", "ok");
+        toast(res?.queued ? "Blocker saved offline and will sync later." : "Blocker logged.", res?.queued ? "wr" : "ok");
         closeModal();
         load();
       } catch (err) {
@@ -353,14 +354,14 @@ export async function renderTasksView(container, { user }) {
           ev.preventDefault();
           const fd = new FormData(ev.target);
           try {
-            await apiFetch(`/api/tasks/${t.id}`, {
+            const res = await apiFetch(`/api/tasks/${t.id}`, {
               method: "PATCH",
               body: {
                 status: fd.get("status"),
                 actual_hours: fd.get("actual_hours") ? Number(fd.get("actual_hours")) : null,
               },
             });
-            toast("Task updated.", "ok");
+            toast(res?.queued ? "Progress saved offline and will sync later." : "Task updated.", res?.queued ? "wr" : "ok");
             closeModal();
             load();
           } catch (err) {
@@ -397,14 +398,14 @@ export async function renderTasksView(container, { user }) {
           ev.preventDefault();
           const fd = new FormData(ev.target);
           try {
-            await apiFetch(`/api/tasks/${t.id}/verify`, {
+            const res = await apiFetch(`/api/tasks/${t.id}/verify`, {
               method: "POST",
               body: {
                 verification_status: fd.get("verification_status"),
                 verification_notes: fd.get("verification_notes").trim() || null,
               },
             });
-            toast("Verification recorded.", "ok");
+            toast(res?.queued ? "Verification saved offline and will sync later." : "Verification recorded.", res?.queued ? "wr" : "ok");
             closeModal();
             load();
           } catch (err) {
@@ -418,11 +419,11 @@ export async function renderTasksView(container, { user }) {
       btn.onclick = async () => {
         const id = Number(btn.dataset.id);
         try {
-          await apiFetch(`/api/blockers/${id}`, {
+          const res = await apiFetch(`/api/blockers/${id}`, {
             method: "PATCH",
             body: { status: "resolved", resolution_notes: "Resolved via Tasks & Blockers tracker" },
           });
-          toast("Blocker resolved.", "ok");
+          toast(res?.queued ? "Resolution saved offline and will sync later." : "Blocker resolved.", res?.queued ? "wr" : "ok");
           load();
         } catch (err) {
           toast(err.message, "er");

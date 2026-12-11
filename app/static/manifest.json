@@ -1,9 +1,13 @@
 {
   "name": "Fryday \u2013 HR & PMO Operations Intelligence",
   "short_name": "Fryday",
-  "description": "Messy work, sorted by Friday.",
+  "description": "HR and PMO operations: attendance, delivery, evaluations and audited sign-off in one workspace.",
   "start_url": "/",
+  "scope": "/",
+  "id": "/",
   "display": "standalone",
+  "orientation": "any",
+  "categories": ["business", "productivity"],
   "background_color": "#0f1115",
   "theme_color": "#0f1115",
   "icons": [

@@ -372,7 +372,11 @@ export async function renderDailyMonitorView(container, { user, params }) {
     document.getElementById("dm-compute")?.addEventListener("click", async () => {
       try {
         const res = await apiFetch("/api/daily/compute", { method: "POST", body: { record_date: targetDate } });
-        toast(`Computed ${res.computed_count} daily records for ${res.record_date}.`, "ok");
+        if (Number(res.computed_count) === 0) {
+          toast("No daily records were computed for this date. Check attendance, Scrum and EOD data first.", "in");
+        } else {
+          toast(`Computed ${res.computed_count} daily records for ${res.record_date}.`, "ok");
+        }
         load();
       } catch (err) {
         toast(err.message, "er");
@@ -383,7 +387,11 @@ export async function renderDailyMonitorView(container, { user, params }) {
       confirmBox("Bulk approve clean HR records?", `Approve all clean HR daily records for ${targetDate}?`, async () => {
         try {
           const res = await apiFetch(`/api/daily/bulk-approve?record_date=${encodeURIComponent(targetDate)}&domain=hr`, { method: "POST" });
-          toast(`Bulk approved ${res.approved_count} clean HR records.`, "ok");
+          if (Number(res.approved_count) === 0) {
+            toast("No clean HR records were eligible for bulk approval.", "in");
+          } else {
+            toast(`Bulk approved ${res.approved_count} clean HR records.`, "ok");
+          }
           load();
         } catch (err) {
           toast(err.message, "er");
@@ -395,7 +403,11 @@ export async function renderDailyMonitorView(container, { user, params }) {
       confirmBox("Bulk approve clean PMO records?", `Approve all clean PMO daily records for ${targetDate}?`, async () => {
         try {
           const res = await apiFetch(`/api/daily/bulk-approve?record_date=${encodeURIComponent(targetDate)}&domain=pmo`, { method: "POST" });
-          toast(`Bulk approved ${res.approved_count} clean PMO records.`, "ok");
+          if (Number(res.approved_count) === 0) {
+            toast("No clean PMO records were eligible for bulk approval.", "in");
+          } else {
+            toast(`Bulk approved ${res.approved_count} clean PMO records.`, "ok");
+          }
           load();
         } catch (err) {
           toast(err.message, "er");

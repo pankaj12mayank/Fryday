@@ -29,7 +29,7 @@ export async function renderMyEodView(container) {
       <div class="grid-2">
         <div class="glass card-pad">
           <h3>Submit EOD</h3>
-          <p class="mu" style="font-size:12.5px;margin-top:0;">Aapka EOD seedha aapke profile se link hota hai.</p>
+          <p class="mu" style="font-size:12.5px;margin-top:0;">Your EOD is linked directly to your employee profile.</p>
           <form id="my-eod-form" class="form-stack">
             <div class="form-row">
               <div class="form-group">
@@ -43,15 +43,15 @@ export async function renderMyEodView(container) {
             </div>
             <div class="form-group">
               <label>Completed Tasks *</label>
-              <textarea name="completed_tasks" rows="3" required minlength="2" placeholder="Aaj kya complete kiya…"></textarea>
+              <textarea name="completed_tasks" rows="3" required minlength="2" placeholder="What did you complete today?"></textarea>
             </div>
             <div class="form-group">
               <label>Pending Tasks</label>
-              <textarea name="pending_tasks" rows="2" placeholder="Kya pending hai…"></textarea>
+              <textarea name="pending_tasks" rows="2" placeholder="What is still pending?"></textarea>
             </div>
             <div class="form-group">
               <label>Planned Next</label>
-              <textarea name="planned_next" rows="2" placeholder="Kal ke priorities…"></textarea>
+              <textarea name="planned_next" rows="2" placeholder="Tomorrow's priorities"></textarea>
             </div>
             <div class="form-group">
               <label>Blockers (if any)</label>
@@ -82,7 +82,7 @@ export async function renderMyEodView(container) {
                         .join("")}
                     </tbody>
                   </table>`
-                : emptyState("Abhi tak koi EOD submit nahi kiya.")
+                : emptyState("No EOD submitted yet.")
             }
           </div>
         </div>
@@ -92,7 +92,7 @@ export async function renderMyEodView(container) {
       ev.preventDefault();
       const fd = new FormData(ev.target);
       try {
-        await withLoader(() =>
+        const res = await withLoader(() =>
           apiFetch("/api/uploads/eod-single", {
             method: "POST",
             body: {
@@ -105,6 +105,10 @@ export async function renderMyEodView(container) {
             },
           })
         );
+        if (res?.queued) {
+          toast("EOD saved offline. It will sync automatically when you reconnect.", "wr");
+          return;
+        }
         toast("EOD submitted cleanly.", "ok");
         await load();
       } catch (err) {

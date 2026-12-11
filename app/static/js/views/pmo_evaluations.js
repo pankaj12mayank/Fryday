@@ -386,7 +386,7 @@ export async function renderPmoEvaluationsView(container, { user }) {
                           <td style="white-space:nowrap;">
                             <button type="button" class="btn btn-sm pmoe-view" data-id="${e.id}">Details</button>
                             ${canMutate && e.approval_status !== "approved" && e.parameters?.length ? `<button type="button" class="btn btn-sm pmoe-edit" data-id="${e.id}">Edit</button>` : ""}
-                            ${canMutate && e.approval_status !== "approved" ? `<button type="button" class="btn pri btn-sm pmoe-decide" data-id="${e.id}">Approve</button>` : ""}
+                            ${canMutate && !["approved", "rejected"].includes(e.approval_status) ? `<button type="button" class="btn pri btn-sm pmoe-decide" data-id="${e.id}">Approve</button>` : ""}
                           </td>
                         </tr>`;
                       })
@@ -464,6 +464,10 @@ export async function renderPmoEvaluationsView(container, { user }) {
         document.getElementById("pmoe-dec-form").addEventListener("submit", async (ev) => {
           ev.preventDefault();
           const fd = new FormData(ev.target);
+          if (fd.get("decision") === "rejected" && !String(fd.get("remarks") || "").trim()) {
+            toast("Remarks are required when rejecting a PMO evaluation.", "wr");
+            return;
+          }
           try {
             await withLoader(() =>
               apiFetch(`/api/pmo-evaluations/${item.id}/decision`, {

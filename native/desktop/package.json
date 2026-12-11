@@ -1,0 +1,43 @@
+{
+  "name": "fryday-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fryday desktop shell for Windows and macOS",
+  "main": "main.js",
+  "author": "Fryday",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "prepare:config": "node scripts/prepare-config.js",
+    "dist": "node scripts/prepare-config.js && electron-builder --publish never",
+    "dist:win": "node scripts/prepare-config.js && electron-builder --win --publish never",
+    "dist:mac": "node scripts/prepare-config.js && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.fryday.desktop",
+    "productName": "Fryday",
+    "asar": true,
+    "files": ["main.js", "preload.js", "offline.html", "config.json", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "Fryday-Setup-Windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.business",
+      "artifactName": "Fryday-macOS.${ext}"
+    }
+  }
+}

@@ -286,6 +286,15 @@ def resolve_backup_path(filename: str) -> Path:
     return candidate
 
 
+def delete_database_backup(filename: str) -> dict:
+    """Delete a single local backup archive after validating its path."""
+    path = resolve_backup_path(filename)
+    size_bytes = path.stat().st_size
+    path.unlink(missing_ok=False)
+    logger.info("Backup deleted: %s", path.name)
+    return {"filename": path.name, "size_bytes": size_bytes, "deleted": True}
+
+
 def restore_database_backup(db: Session, filename: str) -> dict:
     """
     Verify SHA-256 checksums of a backup archive and restore all tables atomically

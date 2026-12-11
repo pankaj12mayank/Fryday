@@ -98,11 +98,10 @@ CONFIG_TABS: dict[str, dict[str, Any]] = {
     "data_sources": {
         "label": "Data Sources",
         "keys": [
-            "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from",
             "drive_client_id", "drive_client_secret", "drive_folder_id",
             "email_inbox_host", "email_inbox_port", "email_inbox_user", "email_inbox_password",
         ],
-        "testable": ["smtp", "drive", "email_inbox"],
+        "testable": ["drive", "email_inbox"],
     },
     "schedules": {
         "label": "Schedules",

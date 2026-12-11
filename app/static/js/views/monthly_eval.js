@@ -32,6 +32,31 @@ export async function renderMonthlyEvalView(container, { user }) {
   const canPmoApprove = isSuperAdmin(user) || isPM(user);
   const canMgmtApprove = isSuperAdmin(user);
 
+  function signOffButtons(m) {
+    const hrApproved = m.hr_approval_status === "approved";
+    const hrRecorded = ["approved", "rejected"].includes(m.hr_approval_status);
+    const pmoRecorded = ["approved", "rejected"].includes(m.pmo_approval_status);
+    const mgmtRecorded = ["approved", "rejected"].includes(m.management_approval_status);
+    const pmoReady = hrApproved && !pmoRecorded;
+    const mgmtReady = hrApproved && m.pmo_approval_status === "approved" && !mgmtRecorded;
+    const parts = [];
+    if (canHrApprove && !hrRecorded) {
+      parts.push(`<button type="button" class="btn btn-sm mo-hr-btn" data-id="${m.id}">HR</button>`);
+    }
+    if (canPmoApprove && !pmoRecorded) {
+      parts.push(
+        `<button type="button" class="btn btn-sm mo-pmo-btn" data-id="${m.id}" ${pmoReady ? "" : "disabled"} title="${pmoReady ? "Record the PMO gate decision" : "HR approval must be completed before PMO sign-off."}">PMO</button>`
+      );
+    }
+    if (canMgmtApprove && !mgmtRecorded) {
+      parts.push(
+        `<button type="button" class="btn pri btn-sm mo-mgmt-btn" data-id="${m.id}" ${mgmtReady ? "" : "disabled"} title="${mgmtReady ? "Record the final management decision" : "HR and PMO approvals must both be complete before final sign-off."}">Final</button>`
+      );
+    }
+    parts.push(`<button type="button" class="btn btn-sm mo-ev-btn" data-id="${m.id}">Trace</button>`);
+    return parts.join(" ");
+  }
+
   async function load() {
     container.innerHTML = skeletonHtml(5);
     try {
@@ -86,6 +111,10 @@ export async function renderMonthlyEvalView(container, { user }) {
     document.getElementById("mo-app-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
+      if (fd.get("decision") === "rejected" && !String(fd.get("remarks") || "").trim()) {
+        toast("Reviewer remarks are required when a decision is rejected.", "wr");
+        return;
+      }
       try {
         const res = await withLoader(() =>
           apiFetch(`/api/monthly/${item.id}/${isHr ? "hr-approve" : "pmo-approve"}`, {
@@ -132,6 +161,10 @@ export async function renderMonthlyEvalView(container, { user }) {
     document.getElementById("mo-mgmt-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.target);
+      if (fd.get("decision") === "rejected" && !String(fd.get("remarks") || "").trim()) {
+        toast("Management remarks are required when a decision is rejected.", "wr");
+        return;
+      }
       try {
         const res = await withLoader(() =>
           apiFetch(`/api/monthly/${item.id}/management-approve`, {
@@ -209,10 +242,7 @@ export async function renderMonthlyEvalView(container, { user }) {
                             ${m.management_approval_status && m.management_approval_status !== "pending" ? `<br/><span class="mu" style="font-size:11.5px">Final: ${esc(m.management_approval_status)}</span>` : ""}
                           </td>
                           <td style="white-space:nowrap;">
-                            ${canHrApprove ? `<button type="button" class="btn btn-sm mo-hr-btn" data-id="${m.id}">HR</button>` : ""}
-                            ${canPmoApprove ? `<button type="button" class="btn btn-sm mo-pmo-btn" data-id="${m.id}">PMO</button>` : ""}
-                            ${canMgmtApprove ? `<button type="button" class="btn pri btn-sm mo-mgmt-btn" data-id="${m.id}">Final</button>` : ""}
-                            <button type="button" class="btn btn-sm mo-ev-btn" data-id="${m.id}">Trace</button>
+                            ${signOffButtons(m)}
                           </td>
                         </tr>`
                       )
@@ -245,7 +275,11 @@ export async function renderMonthlyEvalView(container, { user }) {
     document.getElementById("mo-generate")?.addEventListener("click", async () => {
       try {
         const res = await withLoader(() => apiFetch("/api/monthly/generate", { method: "POST", body: { period_month: periodMonth } }));
-        toast(`Generated ${res.generated_count} monthly evaluations for ${res.period_month}.`, "ok");
+        if (Number(res.generated_count) === 0) {
+          toast("No monthly evaluations were generated. Check that attendance and EOD data exist for this month.", "in");
+        } else {
+          toast(`Generated ${res.generated_count} monthly evaluations for ${res.period_month}.`, "ok");
+        }
         load();
       } catch (err) {
         toast(err.message, "er");

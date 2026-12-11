@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 
 from app.core.audit import log_audit
 from app.core.config import get_settings
@@ -17,6 +18,7 @@ from app.core.scoping import ensure_employee_access, ensure_project_access, scop
 from app.core.security import get_current_user, require_roles
 from app.core.upload_security import validate_uploaded_file
 from app.models.employee import Employee
+from app.models.evaluation import DailyPerformanceRecord, HrEvaluation, MonthlyEvaluation, PmoEvaluation
 from app.models.operations import Blocker, LeaveRecord, Notification
 from app.models.uploads import EodSubmission, HrmsAttendanceRecord, ScrumEntry, UploadBatch
 from app.models.user import User
@@ -112,6 +114,98 @@ def _check_duplicate_batch(db: Session, batch_type: str, report_date: date, file
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Duplicate import prevented: identical {batch_type} payload already processed in batch #{dup.id} for {report_date.isoformat()}.",
         )
+
+
+def _batch_employee_ids(db: Session, batch: UploadBatch) -> set[int]:
+    ids: set[int] = set()
+    if batch.batch_type == "scrum_pdf":
+        rows = db.query(ScrumEntry.employee_id).filter(ScrumEntry.batch_id == batch.id).all()
+    elif batch.batch_type == "hrms_excel":
+        rows = db.query(HrmsAttendanceRecord.employee_id).filter(HrmsAttendanceRecord.batch_id == batch.id).all()
+    else:
+        rows = db.query(EodSubmission.employee_id).filter(EodSubmission.batch_id == batch.id).all()
+    for (employee_id,) in rows:
+        if employee_id:
+            ids.add(employee_id)
+    return ids
+
+
+def _batch_lock_state(db: Session, batch: UploadBatch) -> tuple[bool, str | None]:
+    """Return (is_locked, reason). Batches become immutable once any review/sign-off references them."""
+    employee_ids = _batch_employee_ids(db, batch)
+    period_month = batch.report_date.strftime("%Y-%m")
+
+    if employee_ids:
+        approved_hr = (
+            db.query(HrEvaluation.id)
+            .filter(
+                HrEvaluation.employee_id.in_(employee_ids),
+                HrEvaluation.period_month == period_month,
+                HrEvaluation.approval_status == "approved",
+            )
+            .first()
+        )
+        if approved_hr:
+            return True, f"HR evaluation for {period_month} is already signed off."
+
+        approved_pmo = (
+            db.query(PmoEvaluation.id)
+            .filter(
+                PmoEvaluation.employee_id.in_(employee_ids),
+                PmoEvaluation.period_month == period_month,
+                PmoEvaluation.approval_status == "approved",
+            )
+            .first()
+        )
+        if approved_pmo:
+            return True, f"PMO evaluation for {period_month} is already signed off."
+
+        approved_daily = (
+            db.query(DailyPerformanceRecord.id)
+            .filter(
+                DailyPerformanceRecord.employee_id.in_(employee_ids),
+                DailyPerformanceRecord.record_date == batch.report_date,
+                or_(
+                    DailyPerformanceRecord.hr_approval_status == "approved",
+                    DailyPerformanceRecord.pmo_approval_status == "approved",
+                ),
+            )
+            .first()
+        )
+        if approved_daily:
+            return True, f"Daily review for {batch.report_date.isoformat()} is already approved."
+
+        finalized_monthly = (
+            db.query(MonthlyEvaluation.id)
+            .filter(
+                MonthlyEvaluation.employee_id.in_(employee_ids),
+                MonthlyEvaluation.period_month == period_month,
+                or_(
+                    MonthlyEvaluation.management_approval_status == "approved",
+                    MonthlyEvaluation.status == "finalized",
+                ),
+            )
+            .first()
+        )
+        if finalized_monthly:
+            return True, f"Monthly evaluation for {period_month} is finalized."
+
+    if batch.batch_type == "bulk_eod":
+        verified = (
+            db.query(EodSubmission.id)
+            .filter(EodSubmission.batch_id == batch.id, EodSubmission.review_status == "verified")
+            .first()
+        )
+        if verified:
+            return True, "One or more EOD records from this batch are already verified."
+
+    return False, None
+
+
+def _batch_to_out(db: Session, batch: UploadBatch) -> UploadBatchOut:
+    locked, reason = _batch_lock_state(db, batch)
+    out = UploadBatchOut.model_validate(batch)
+    return out.model_copy(update={"is_locked": locked, "lock_reason": reason, "deletable": not locked})
 
 
 def _save_uploaded_file(raw_bytes: bytes, prefix: str, ext: str) -> tuple[str, str]:
@@ -279,11 +373,14 @@ def commit_scrum_upload(
     matched_count = 0
     blocker_count = 0
     saved_count = 0
+    included_count = 0
+    preserved_count = 0
     row_errors: list[dict] = []
 
     for idx, row in enumerate(payload.rows, start=1):
         if not row.include:
             continue
+        included_count += 1
         try:
             with db.begin_nested():
                 emp = db.get(Employee, row.employee_id) if row.employee_id else None
@@ -300,6 +397,7 @@ def commit_scrum_upload(
                         ScrumEntry.entry_date == payload.report_date,
                     ).first()
                     if existing and not payload.overwrite_existing:
+                        preserved_count += 1
                         row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": "Historical Scrum record exists (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
@@ -369,6 +467,17 @@ def commit_scrum_upload(
                     )
         except Exception as exc:
             row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": str(exc)})
+
+    if included_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Select at least one Scrum row before committing this upload.",
+        )
+    if saved_count == 0 and preserved_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No Scrum rows were saved. Check the selected rows and duplicate/overwrite settings.",
+        )
 
     unmatched = saved_count - matched_count
     batch.total_records = saved_count
@@ -666,11 +775,14 @@ def commit_hrms_upload(
     late_count = 0
     absent_count = 0
     saved_count = 0
+    included_count = 0
+    preserved_count = 0
     row_errors: list[dict] = []
 
     for idx, row in enumerate(payload.rows, start=1):
         if not row.include:
             continue
+        included_count += 1
         try:
             with db.begin_nested():
                 emp = db.get(Employee, row.employee_id) if row.employee_id else None
@@ -690,6 +802,7 @@ def commit_hrms_upload(
                         HrmsAttendanceRecord.attendance_date == row.attendance_date,
                     ).first()
                     if existing and not payload.overwrite_existing:
+                        preserved_count += 1
                         row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": f"Existing attendance for {row.attendance_date.isoformat()} preserved (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
@@ -757,6 +870,17 @@ def commit_hrms_upload(
                     )
         except Exception as exc:
             row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": str(exc)})
+
+    if included_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Select at least one HRMS row before committing this upload.",
+        )
+    if saved_count == 0 and preserved_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No HRMS rows were saved. Check the selected rows and duplicate/overwrite settings.",
+        )
 
     unmatched = saved_count - matched_count
     batch.total_records = saved_count
@@ -1029,11 +1153,14 @@ def commit_bulk_eod(
     matched_count = 0
     blocker_count = 0
     saved_count = 0
+    included_count = 0
+    preserved_count = 0
     row_errors: list[dict] = []
 
     for idx, row in enumerate(payload.rows, start=1):
         if not row.include:
             continue
+        included_count += 1
         try:
             with db.begin_nested():
                 emp = db.get(Employee, row.employee_id) if row.employee_id else None
@@ -1060,6 +1187,7 @@ def commit_bulk_eod(
                         EodSubmission.eod_date == payload.eod_date,
                     ).first()
                     if existing and not payload.overwrite_existing:
+                        preserved_count += 1
                         row_errors.append({"row": idx, "employee": row.raw_author, "error": "Existing EOD preserved (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
@@ -1117,6 +1245,17 @@ def commit_bulk_eod(
                     )
         except Exception as exc:
             row_errors.append({"row": idx, "employee": row.raw_author, "error": str(exc)})
+
+    if included_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Select at least one EOD row before committing this upload.",
+        )
+    if saved_count == 0 and preserved_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No EOD rows were saved. Check the selected rows and duplicate/overwrite settings.",
+        )
 
     unmatched = saved_count - matched_count
     batch.total_records = saved_count
@@ -1416,7 +1555,69 @@ def list_upload_batches(
         q = q.filter(UploadBatch.batch_type == batch_type)
     if report_date:
         q = q.filter(UploadBatch.report_date == report_date)
-    return q.order_by(UploadBatch.created_at.desc()).limit(100).all()
+    rows = q.order_by(UploadBatch.created_at.desc()).limit(100).all()
+    return [_batch_to_out(db, batch) for batch in rows]
+
+
+@router.delete("/batches/{batch_id}")
+def delete_upload_batch(
+    batch_id: int,
+    request: Request,
+    current_user: User = Depends(require_roles("super_admin", "hr", "project_manager")),
+    db: Session = Depends(get_db),
+):
+    """Delete a mistaken upload batch while it is still unsigned (never after sign-off)."""
+    batch = db.get(UploadBatch, batch_id)
+    if not batch:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Upload batch not found.")
+    if current_user.role == "project_manager" and batch.uploaded_by != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Managers can delete only their own upload batches.")
+
+    locked, reason = _batch_lock_state(db, batch)
+    if locked:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"This upload cannot be deleted because it is signed off. {reason}",
+        )
+
+    scrum_ids = [row.id for row in db.query(ScrumEntry.id).filter(ScrumEntry.batch_id == batch.id).all()]
+    eod_ids = [row.id for row in db.query(EodSubmission.id).filter(EodSubmission.batch_id == batch.id).all()]
+    if scrum_ids:
+        db.query(Blocker).filter(Blocker.source_type == "scrum", Blocker.source_record_id.in_(scrum_ids)).delete(synchronize_session=False)
+    if eod_ids:
+        db.query(Blocker).filter(Blocker.source_type == "eod", Blocker.source_record_id.in_(eod_ids)).delete(synchronize_session=False)
+    db.query(ScrumEntry).filter(ScrumEntry.batch_id == batch.id).delete(synchronize_session=False)
+    db.query(HrmsAttendanceRecord).filter(HrmsAttendanceRecord.batch_id == batch.id).delete(synchronize_session=False)
+    db.query(EodSubmission).filter(EodSubmission.batch_id == batch.id).delete(synchronize_session=False)
+
+    stored_path = batch.stored_path
+    if stored_path:
+        try:
+            upload_root = Path(get_settings().UPLOAD_DIR).resolve()
+            candidate = Path(stored_path).resolve()
+            if upload_root in candidate.parents:
+                candidate.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    summary = {
+        "batch_id": batch.id,
+        "batch_type": batch.batch_type,
+        "report_date": batch.report_date.isoformat(),
+        "records": batch.total_records,
+    }
+    db.delete(batch)
+    log_audit(
+        db,
+        action="DELETE_UPLOAD_BATCH",
+        entity_type="upload_batch",
+        entity_id=batch_id,
+        user=current_user,
+        details=summary,
+        request=request,
+    )
+    db.commit()
+    return {"deleted": True, **summary}
 
 
 @router.get("/scrum", response_model=list[ScrumEntryOut])

@@ -3,7 +3,7 @@
 > **Historical planning document (2025–2026).** This is the original scope/specification that drove the build. Several forward-looking items here (e.g. Nginx, 5 legacy roles, employee-login removal) were superseded during implementation. For the **current** architecture, roles, deployment and operations, use `README.md` and `docs/AUDIT_REPORT.md`.
 
 **Product Name**: Fryday *(migrating from internal codename TeamPulse)*  
-**Tagline**: *Messy work, sorted by Friday.*  
+**Tagline**: *HR and PMO operations, audited end to end.*  
 **Positioning**: Zero-fluff HR & PMO Performance Operations Platform that automates routine Scrum, HRMS, and EOD busywork so HR & Project Managers only spend time resolving true exceptions—with **no "AI" branding** in the product name (intelligent helpers appear under a neutral **Smart Assist** label).  
 **Document Purpose**: Complete A-to-Z functional, technical, security, infrastructure, and rollout workscope built directly on top of the existing `TeamPulse` codebase (`m:\GUC\TeamPulse`), detailing exact delta changes, new modules, guardrails, risks, and phased execution plan. *(Scope & architecture specification only — no code changes included yet.)*
 

@@ -24,3 +24,13 @@ build/
 node_modules/
 *.tmp
 *.temp
+
+native/desktop/release/
+native/desktop/.builder-cache/
+native/desktop/node_modules/
+
+# Native installers are build artifacts, not source.
+app/static/downloads/*.exe
+app/static/downloads/*.dmg
+app/static/downloads/*.apk
+app/static/downloads/*.blockmap

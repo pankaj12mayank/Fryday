@@ -181,7 +181,16 @@ export async function renderUsersView(container, { user }) {
                       <span class="tag ${u.is_active ? "ok" : "er"} usr-status" data-uid="${u.id}" style="cursor:pointer" title="${u.is_active ? "Click to deactivate this account" : "Click to activate this account"}">${esc(u.is_active ? "Active" : "Inactive")}</span>
                     </td>
                     <td><span class="mu" style="font-size:12px">${u.last_login_at ? esc(u.last_login_at.slice(0, 19).replace("T", " ")) : "Never"}</span></td>
-                    <td>${canManageUsers ? `<button type="button" class="btn btn-sm usr-edit" data-id="${u.id}">Edit</button> <button type="button" class="btn dg btn-sm usr-del" data-id="${u.id}">Delete</button>` : "-"}</td>
+                    <td>
+                      <div class="actions">
+                        ${
+                          canManageUsers
+                            ? `<button type="button" class="btn btn-sm usr-edit" data-id="${u.id}">Edit</button>
+                               <button type="button" class="btn dg btn-sm usr-del" data-id="${u.id}">Delete</button>`
+                            : "-"
+                        }
+                      </div>
+                    </td>
                   </tr>`
                 )
                 .join("")}
@@ -333,22 +342,40 @@ export async function renderUsersView(container, { user }) {
   await load();
 }
 
-/* ================= 2. AUDIT LOGS ================= */
-export async function renderAuditLogsView(container) {
-  let actionFilter = "";
-  let entityFilter = "";
+/* ================= 2. ACTIVITY & LOGS (unified) ================= */
+export async function renderAuditLogsView(container, { user } = {}) {
+  const canClear = isSuperAdmin(user);
+  let category = "all";
+  let severity = "";
   let logs = [];
+  let total = 0;
+  let counts = { all: 0, audit: 0, security: 0, session: 0, error: 0 };
   let page = 1;
-  let pageSize = 10;
+  let pageSize = 20;
+  let selected = new Set();
+
+  const categoryTabs = [
+    ["all", "All activity"],
+    ["audit", "Audit trail"],
+    ["security", "Security"],
+    ["session", "Sessions"],
+    ["error", "Errors"],
+  ];
 
   async function load() {
     container.innerHTML = skeletonHtml(5);
     try {
-      const p = new URLSearchParams();
-      if (actionFilter) p.set("action", actionFilter);
-      if (entityFilter) p.set("entity_type", entityFilter);
-      logs = await apiFetch(`/api/audit-logs?${p.toString()}`);
-      page = 1;
+      const p = new URLSearchParams({
+        category,
+        limit: String(pageSize),
+        offset: String((page - 1) * pageSize),
+      });
+      if (severity) p.set("severity", severity);
+      const res = await apiFetch(`/api/system/logs?${p.toString()}`);
+      logs = res.items || [];
+      total = res.total || 0;
+      counts = res.counts || counts;
+      selected = new Set();
       render();
     } catch (err) {
       toast(err.message, "er");
@@ -356,69 +383,162 @@ export async function renderAuditLogsView(container) {
     }
   }
 
-  function render() {
-    const totalPages = Math.max(1, Math.ceil(logs.length / pageSize));
-    if (page > totalPages) page = totalPages;
-    const slice = logs.slice((page - 1) * pageSize, page * pageSize);
+  function selectedIds() {
+    return [...selected];
+  }
 
+  function render() {
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (page > totalPages) page = totalPages;
+    const clearable = [...selected].length;
     container.innerHTML = `
-      <div class="glass fl mb">
-        <input id="al-action" value="${esc(actionFilter)}" placeholder="Filter action (e.g., APPROVE)" aria-label="Filter action" />
-        <input id="al-entity" value="${esc(entityFilter)}" placeholder="Entity type (e.g., task)" aria-label="Entity type" />
-        <button type="button" class="btn pri btn-sm" id="al-filter">Filter</button>
-        <button type="button" class="btn btn-sm" id="al-reset">Reset</button>
-      </div>
-      <div class="glass card-pad">
+      <div class="glass card-pad mb">
         <div class="card-hd">
-          <h3>Audit Logs (${logs.length})</h3>
-          <span class="tag ne">Immutable Trace</span>
+          <div>
+            <h3 style="margin:0;">Activity &amp; Logs</h3>
+            <div class="mu" style="font-size:12.5px">Sessions, security events, approvals, uploads, configuration changes and fatal errors — one traceable timeline.</div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-sm" id="log-refresh">Refresh</button>
+            ${
+              canClear
+                ? `<button type="button" class="btn dg btn-sm" id="log-clear" ${clearable ? "" : "disabled"}>Clear selected (${clearable})</button>`
+                : ""
+            }
+          </div>
         </div>
+
+        <div class="tabs mb" role="tablist">
+          ${categoryTabs
+            .map(
+              ([id, label]) =>
+                `<button type="button" class="tab-btn ${category === id ? "on" : ""}" role="tab" aria-selected="${category === id}" data-log-cat="${id}">${label} (${counts[id] ?? 0})</button>`
+            )
+            .join("")}
+        </div>
+
+        <div class="fl mb">
+          <select id="log-severity" aria-label="Filter severity">
+            <option value="">All severities</option>
+            <option value="info" ${severity === "info" ? "selected" : ""}>Info</option>
+            <option value="warning" ${severity === "warning" ? "selected" : ""}>Warning</option>
+            <option value="error" ${severity === "error" ? "selected" : ""}>Error / fatal</option>
+            <option value="muted" ${severity === "muted" ? "selected" : ""}>Archived</option>
+          </select>
+          <span class="tag ne">${total} matching event${total === 1 ? "" : "s"}</span>
+          <span class="mu" style="font-size:12px">Fatal errors are captured automatically with a request ID.</span>
+        </div>
+
         <div class="tw">
           ${
-            slice.length
+            logs.length
               ? `<table>
-                  <thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th style="width:34px;"><input type="checkbox" id="log-select-page" aria-label="Select clearable rows on this page" /></th>
+                      <th>Time</th>
+                      <th>Source</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Entity</th>
+                      <th>Details</th>
+                      <th>IP</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    ${slice
-                      .map(
-                        (l) => `<tr>
-                          <td><span style="font-size:12px">${esc(l.created_at.slice(0, 19).replace("T", " "))}</span></td>
-                          <td>${esc(l.user_email)}</td>
-                          <td><span class="tag ne">${esc(l.user_role)}</span></td>
-                          <td><strong>${esc(l.action)}</strong></td>
-                          <td>${esc(l.entity_type)} ${l.entity_id ? `#${esc(l.entity_id)}` : ""}</td>
-                          <td><span class="mu" style="font-size:12px">${esc(JSON.stringify(l.details))}</span></td>
-                        </tr>`
-                      )
+                    ${logs
+                      .map((log) => {
+                        const isSession = log.category === "session";
+                        const activeSession = isSession && log.status === "active";
+                        const canSelect = !activeSession;
+                        const catClass = log.category === "error" ? "er" : log.category === "security" ? "wr" : log.category === "session" ? "ok" : "ne";
+                        return `<tr>
+                          <td><input type="checkbox" class="log-pick" value="${esc(log.id)}" ${selected.has(log.id) ? "checked" : ""} ${canSelect ? "" : "disabled title=\"Active sessions cannot be cleared — revoke first\""} /></td>
+                          <td><span style="font-size:12px;white-space:nowrap">${esc((log.timestamp || "").slice(0, 19).replace("T", " "))}</span></td>
+                          <td><span class="tag ${catClass}">${esc(log.category)}</span></td>
+                          <td><strong>${esc(log.actor)}</strong><br><span class="mu" style="font-size:11.5px">${esc(log.role)}</span></td>
+                          <td><strong>${esc(log.action)}</strong></td>
+                          <td><span class="mu" style="font-size:12px">${esc(log.entity || "-")}</span></td>
+                          <td><span class="mu" style="font-size:11.8px">${esc(JSON.stringify(log.details || {}))}</span></td>
+                          <td><span style="font-size:12px">${esc(log.ip_address || "-")}</span></td>
+                        </tr>`;
+                      })
                       .join("")}
                   </tbody>
                 </table>`
-              : emptyState("No audit logs matched the active filters.")
+              : emptyState("No activity matched these filters.")
           }
         </div>
-        <div id="al-pager"></div>
+        <div id="log-pager"></div>
       </div>
     `;
 
-    if (logs.length) {
-      document.getElementById("al-pager")?.append(
-        pager(logs.length, page, pageSize, (nextP, nextSz) => {
+    if (total) {
+      document.getElementById("log-pager")?.append(
+        pager(total, page, pageSize, (nextP, nextSz) => {
           page = nextP;
           pageSize = nextSz;
-          render();
+          load();
         })
       );
     }
 
-    document.getElementById("al-filter").addEventListener("click", () => {
-      actionFilter = document.getElementById("al-action").value;
-      entityFilter = document.getElementById("al-entity").value;
+    container.querySelectorAll(".tab-btn[data-log-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        category = btn.dataset.logCat;
+        page = 1;
+        load();
+      });
+    });
+    document.getElementById("log-severity")?.addEventListener("change", (ev) => {
+      severity = ev.target.value;
+      page = 1;
       load();
     });
-    document.getElementById("al-reset").addEventListener("click", () => {
-      actionFilter = "";
-      entityFilter = "";
-      load();
+    document.getElementById("log-refresh")?.addEventListener("click", load);
+
+    const selectPage = document.getElementById("log-select-page");
+    const picks = [...container.querySelectorAll(".log-pick:not(:disabled)")];
+    if (selectPage) {
+      selectPage.checked = picks.length > 0 && picks.every((box) => selected.has(box.value));
+      selectPage.addEventListener("change", () => {
+        selected.clear();
+        if (selectPage.checked) picks.forEach((box) => selected.add(box.value));
+        render();
+      });
+    }
+    container.querySelectorAll(".log-pick:not(:disabled)").forEach((box) => {
+      box.addEventListener("change", () => {
+        if (box.checked) selected.add(box.value);
+        else selected.delete(box.value);
+        const clearBtn = document.getElementById("log-clear");
+        if (clearBtn) {
+          clearBtn.disabled = selected.size === 0;
+          clearBtn.textContent = `Clear selected (${selected.size})`;
+        }
+        if (selectPage) selectPage.checked = picks.length > 0 && picks.every((pick) => selected.has(pick.value));
+      });
+    });
+
+    document.getElementById("log-clear")?.addEventListener("click", () => {
+      const ids = selectedIds();
+      if (!ids.length) return;
+      confirmBox(
+        "Clear selected logs?",
+        `Delete ${ids.length} selected log entr${ids.length === 1 ? "y" : "ies"}? Active sessions are protected and will not be removed. This cannot be undone.`,
+        async () => {
+          try {
+            const res = await withLoader(() =>
+              apiFetch("/api/system/logs/clear", { method: "POST", body: { ids, scope: "all" } })
+            );
+            toast(`${res.deleted} log entr${res.deleted === 1 ? "y" : "ies"} cleared.`, "ok");
+            load();
+          } catch (err) {
+            toast(err.message, "er");
+          }
+        },
+        true
+      );
     });
   }
 
@@ -475,9 +595,12 @@ export async function renderBackupsView(container, { user }) {
                           <td>${b.total_rows ?? "-"}</td>
                           <td>${Math.max(1, Math.round((b.size_bytes || 0) / 1024))} KB</td>
                           <td><span class="mu" style="font-size:12px">${esc((b.created_at || "").slice(0, 19).replace("T", " "))}</span></td>
-                          <td style="white-space:nowrap;">
-                            <button type="button" class="btn btn-sm bk-dl" data-fn="${esc(b.filename)}">Download .zip</button>
-                            <button type="button" class="btn dg btn-sm bk-restore" data-fn="${esc(b.filename)}">Restore</button>
+                          <td>
+                            <div class="actions">
+                              <button type="button" class="btn btn-sm bk-dl" data-fn="${esc(b.filename)}">Download .zip</button>
+                              <button type="button" class="btn dg btn-sm bk-restore" data-fn="${esc(b.filename)}">Restore</button>
+                              <button type="button" class="btn dg btn-sm bk-delete" data-fn="${esc(b.filename)}">Delete</button>
+                            </div>
                           </td>
                         </tr>`
                       )
@@ -541,6 +664,26 @@ export async function renderBackupsView(container, { user }) {
       });
     });
 
+    container.querySelectorAll(".bk-delete").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fn = btn.dataset.fn;
+        confirmBox(
+          "Delete this backup?",
+          `Permanently delete ${fn}? This removes the archive from local backup storage and cannot be undone.`,
+          async () => {
+            try {
+              await withLoader(() => apiFetch(`/api/backups/${encodeURIComponent(fn)}`, { method: "DELETE" }));
+              toast("Backup deleted.", "ok");
+              load();
+            } catch (err) {
+              toast(err.message, "er");
+            }
+          },
+          true
+        );
+      });
+    });
+
     tilt(container);
     countUp(container);
   }
@@ -582,12 +725,33 @@ export async function renderMcpView(container, { user }) {
       <td>${t.is_active ? '<span class="tag ok">Active</span>' : '<span class="tag er">Revoked</span>'}</td>
       <td>${esc(t.rate_limit_per_minute || 30)}/min</td>
       <td><span class="mu" style="font-size:12px">${esc((t.last_used_at || t.created_at || "").slice(0,19).replace("T"," "))}</span></td>
-      <td>${t.is_active && canManage ? `<button type="button" class="btn dg btn-sm mcp-revoke" data-id="${t.id}">Revoke</button>` : "-"}</td>
+      <td>
+        <div class="actions">
+          ${t.is_active && canManage ? `<button type="button" class="btn btn-sm mcp-revoke" data-id="${t.id}">Revoke</button>` : ""}
+          ${canManage ? `<button type="button" class="btn dg btn-sm mcp-delete" data-id="${t.id}" data-name="${esc(t.name)}">Delete</button>` : "-"}
+        </div>
+      </td>
     </tr>`).join("");
 
     container.innerHTML = `
       <div class="alert alert-ok mb">
         <strong>MCP Server Active:</strong> Role-scoped MCP endpoint is live at <code>/api/mcp</code>. Tokens inherit the linked user's role/project scope. All calls are audited.
+      </div>
+      <div class="glass card-pad mb">
+        <div class="card-hd"><h3>How to connect</h3><span class="tag ne">Guide</span></div>
+        <ol class="mcp-guide">
+          <li><strong>Create a token</strong> below and copy it immediately - it is shown only once.</li>
+          <li><strong>Send it as a bearer token</strong> to the MCP endpoint: <code>Authorization: Bearer fryday_mcp_...</code>.</li>
+          <li><strong>List the tools</strong> your role can use with <code>GET /api/mcp/tools</code>.</li>
+          <li><strong>Call a tool</strong> with <code>POST /api/mcp/tools/call</code> and a JSON body like <code>{"name":"get_missing_eods","arguments":{"target_date":"2026-12-11"}}</code>.</li>
+          <li><strong>Write tools</strong> (marked below) also require <code>"confirm": true</code> in the arguments.</li>
+        </ol>
+        <pre class="mcp-snippet"><code>curl -H "Authorization: Bearer fryday_mcp_..." https://your-fryday-host/api/mcp/tools
+
+curl -X POST -H "Authorization: Bearer fryday_mcp_..." -H "Content-Type: application/json" \\
+  -d '{"name":"get_missing_eods","arguments":{"target_date":"2026-12-11"}}' \\
+  https://your-fryday-host/api/mcp/tools/call</code></pre>
+        <div class="mu" style="font-size:12.5px">Built-in tools stay available by default. Tokens only control access - revoke or delete them at any time without removing the tools.</div>
       </div>
       ${canManage ? `
       <div class="glass card-pad mb">
@@ -609,13 +773,13 @@ export async function renderMcpView(container, { user }) {
         <div class="tw">${tokens.length ? `<table><thead><tr><th>Name</th><th>Prefix</th><th>User</th><th>Status</th><th>Rate</th><th>Last Used</th><th>Action</th></tr></thead><tbody>${tokenRows}</tbody></table>` : emptyState("No MCP tokens created yet.")}</div>
       </div>` : ""}
       <div class="glass card-pad">
-        <div class="card-hd"><h3>Available MCP Tools</h3><span class="tag ne">Role-filtered</span></div>
+        <div class="card-hd"><h3>Available MCP Tools</h3><span class="tag ok">Built-in · always on</span></div>
         <div class="tw">
           <table>
             <thead><tr><th>Tool</th><th>Capability</th><th>Roles</th><th>Mode</th></tr></thead>
             <tbody>
               ${(tools||[]).map((t)=>`<tr>
-                <td><code>${esc(t.name)}</code></td>
+                <td><code>${esc(t.name)}</code> <span class="tag ok" style="font-size:10px">default</span></td>
                 <td>${esc(t.description||"")}</td>
                 <td>${esc((t.roles||[]).join(", "))}</td>
                 <td>${t.write ? '<span class="tag wr">Write (confirm)</span>' : '<span class="tag ok">Read</span>'}</td>
@@ -651,6 +815,27 @@ export async function renderMcpView(container, { user }) {
           try { await withLoader(() => apiFetch(`/api/mcp/tokens/${id}/revoke`, { method:"POST" })); toast("Token revoked.", "ok"); load(); }
           catch(err){ toast(err.message,"er"); }
         }, true);
+      });
+    });
+
+    container.querySelectorAll(".mcp-delete").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        const name = btn.dataset.name || `#${id}`;
+        confirmBox(
+          "Delete MCP token?",
+          `Permanently delete "${name}"? Any client using it stops working immediately. Built-in MCP tools are not affected. This cannot be undone.`,
+          async () => {
+            try {
+              await withLoader(() => apiFetch(`/api/mcp/tokens/${id}`, { method: "DELETE" }));
+              toast("MCP token deleted.", "ok");
+              load();
+            } catch (err) {
+              toast(err.message, "er");
+            }
+          },
+          true
+        );
       });
     });
   }

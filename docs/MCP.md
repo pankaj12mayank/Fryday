@@ -37,6 +37,15 @@ curl -X POST https://<domain>/api/mcp/tokens/<id>/revoke \
   -H "Authorization: Bearer <USER_JWT>"
 ```
 
+Delete a token permanently:
+
+```bash
+curl -X DELETE https://<domain>/api/mcp/tokens/<id> \
+  -H "Authorization: Bearer <USER_JWT>"
+```
+
+Deleting a token only removes that access key. The built-in MCP tools stay available by default.
+
 ## Tool Discovery
 
 ```bash
@@ -73,7 +82,7 @@ curl -X POST https://<domain>/api/mcp/tools/call \
 - **Write confirmation**: write tools require explicit `confirm=true`; otherwise `400`.
 - **No dangerous tools**: no delete, restore, user/role/password change, or raw SQL tools.
 - **Rate limiting**: per-token in-memory limit (default 30/min, configurable per token).
-- **Audit logging**: every tool call/result/error/confirm-denial and token create/revoke is written to `audit_logs`.
+- **Audit logging**: every tool call/result/error/confirm-denial and token create/revoke/delete is written to `audit_logs`.
 
 ## Example: Confirmed Write
 

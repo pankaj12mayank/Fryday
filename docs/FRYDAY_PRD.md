@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD) & A–Z Workscope
 ## Fryday — HR & PMO Operations Intelligence Platform
-**Tagline:** *Messy work, sorted by Friday.*  
+**Tagline:** *HR and PMO operations, audited end to end.*  
 **Version:** 2.0 (Evolution from TeamPulse v1.0 Baseline)  
 **Product Classification:** Internal HR & PMO Operations, Automation & Performance Governance SaaS  
 

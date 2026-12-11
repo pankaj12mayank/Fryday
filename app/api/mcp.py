@@ -14,6 +14,7 @@ from app.models.user import User
 from app.services.mcp_service import (
     authenticate_mcp_token,
     create_mcp_token,
+    delete_mcp_token,
     execute_mcp_tool,
     list_mcp_tokens,
     list_mcp_tools_for_user,
@@ -180,3 +181,25 @@ def revoke_token(
     )
     db.commit()
     return _token_out(row)
+
+
+@router.delete("/tokens/{token_id}")
+def delete_token(
+    token_id: int,
+    request: Request,
+    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    db: Session = Depends(get_db),
+):
+    """Permanently remove a created token. The built-in MCP tools stay available."""
+    snapshot = delete_mcp_token(db, token_id, current_user)
+    log_audit(
+        db,
+        action="MCP_TOKEN_DELETED",
+        entity_type="mcp_token",
+        entity_id=snapshot["id"],
+        user=current_user,
+        details={"target_user_id": snapshot["user_id"], "name": snapshot["name"], "prefix": snapshot["token_prefix"]},
+        request=request,
+    )
+    db.commit()
+    return {"deleted": True, **snapshot}

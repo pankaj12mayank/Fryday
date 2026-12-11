@@ -463,7 +463,32 @@ def decide_hr_evaluation(
     ev = db.get(HrEvaluation, eval_id)
     if not ev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="HR evaluation not found.")
+    if ev.approval_status == "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This HR evaluation is already approved and locked. Reopen is not permitted.",
+        )
+    if payload.decision == "rejected" and not (payload.remarks or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A rejection reason is required so the reviewer can act on it.",
+        )
+    if payload.decision == "flagged" and not (payload.remarks or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Flagging an evaluation requires a remark.",
+        )
     if payload.decision == "approved":
+        if ev.reviewer_id == current_user.id:
+            log_audit(
+                db,
+                action="SELF_APPROVAL_WARNING",
+                entity_type="hr_evaluation",
+                entity_id=ev.id,
+                user=current_user,
+                details={"note": "Approver is the same user who prepared the evaluation."},
+                request=request,
+            )
         ev.approval_status = "approved"
         ev.approved_by = current_user.id
         ev.approved_at = datetime.now(timezone.utc)
@@ -472,7 +497,9 @@ def decide_hr_evaluation(
             ev.hr_remarks = payload.remarks
     else:
         ev.approval_status = "rejected"
-        ev.rejection_reason = payload.remarks or "Rejected during HR review"
+        ev.approved_by = None
+        ev.approved_at = None
+        ev.rejection_reason = payload.remarks
 
     log_audit(
         db,
@@ -810,7 +837,32 @@ def decide_pmo_evaluation(
     if not ev:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PMO evaluation not found.")
     ensure_employee_access(db, current_user, ev.employee_id)
+    if ev.approval_status == "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This PMO evaluation is already approved and locked. Reopen is not permitted.",
+        )
+    if payload.decision == "rejected" and not (payload.remarks or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A rejection reason is required so the reviewer can act on it.",
+        )
+    if payload.decision == "flagged" and not (payload.remarks or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Flagging an evaluation requires a remark.",
+        )
     if payload.decision == "approved":
+        if ev.reviewer_id == current_user.id:
+            log_audit(
+                db,
+                action="SELF_APPROVAL_WARNING",
+                entity_type="pmo_evaluation",
+                entity_id=ev.id,
+                user=current_user,
+                details={"note": "Approver is the same user who prepared the evaluation."},
+                request=request,
+            )
         ev.approval_status = "approved"
         ev.approved_by = current_user.id
         ev.approved_at = datetime.now(timezone.utc)
@@ -819,7 +871,9 @@ def decide_pmo_evaluation(
             ev.pmo_remarks = payload.remarks
     else:
         ev.approval_status = "rejected"
-        ev.rejection_reason = payload.remarks or "Rejected during PMO review"
+        ev.approved_by = None
+        ev.approved_at = None
+        ev.rejection_reason = payload.remarks
 
     log_audit(
         db,
@@ -1524,6 +1578,13 @@ def approve_monthly_hr(
     me = db.get(MonthlyEvaluation, monthly_id)
     if not me:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Monthly evaluation not found.")
+    if me.hr_approval_status in ("approved", "rejected"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"HR decision already recorded as '{me.hr_approval_status}'. Regenerate the monthly cycle to reopen.",
+        )
+    if payload.decision == "rejected" and not (payload.remarks or "").strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="HR rejection requires remarks.")
 
     if payload.override_score is not None:
         me.hr_final_score = round(payload.override_score, 2)
@@ -1560,6 +1621,18 @@ def approve_monthly_pmo(
     if not me:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Monthly evaluation not found.")
     ensure_employee_access(db, current_user, me.employee_id)
+    if me.pmo_approval_status in ("approved", "rejected"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"PMO decision already recorded as '{me.pmo_approval_status}'. Regenerate the monthly cycle to reopen.",
+        )
+    if payload.decision == "rejected" and not (payload.remarks or "").strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PMO rejection requires remarks.")
+    if me.hr_approval_status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="PMO sign-off is blocked until HR approval is complete. HR must review this monthly evaluation first.",
+        )
 
     if payload.override_score is not None:
         me.pmo_final_score = round(payload.override_score, 2)
@@ -1595,6 +1668,18 @@ def approve_monthly_management(
     me = db.get(MonthlyEvaluation, monthly_id)
     if not me:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Monthly evaluation not found.")
+    if me.management_approval_status in ("approved", "rejected"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Management decision already recorded as '{me.management_approval_status}'.",
+        )
+    if me.hr_approval_status != "approved" or me.pmo_approval_status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Management sign-off is blocked until both HR and PMO approvals are complete.",
+        )
+    if payload.decision == "rejected" and not (payload.remarks or "").strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Management rejection requires remarks.")
 
     me.management_remarks = payload.remarks
     me.management_reviewer_id = current_user.id
@@ -1604,6 +1689,7 @@ def approve_monthly_management(
         me.status = "needs_revision"
     else:
         recalculate_monthly_composite(db, me)
+        me.status = "finalized"
 
     log_audit(
         db,

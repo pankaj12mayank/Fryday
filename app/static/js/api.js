@@ -1,5 +1,7 @@
 ﻿// Centralized API client for Fryday with CSRF token handling and session management
 
+import { enqueueMutation, isQueueableMutation } from "./offline.js";
+
 const TOKEN_KEY = "fryday_token";
 const USER_KEY = "fryday_user";
 const CSRF_KEY = "fryday_csrf";
@@ -90,7 +92,26 @@ export async function apiFetch(path, options = {}) {
       ? JSON.stringify(options.body)
       : options.body;
 
-  const res = await fetch(path, { ...options, credentials: "same-origin", headers, body });
+  let res;
+  try {
+    res = await fetch(path, { ...options, credentials: "same-origin", headers, body });
+  } catch (err) {
+    const offlineErr = new Error(
+      navigator.onLine
+        ? "The server could not be reached. Check your connection and try again."
+        : "You are offline. This action needs a connection before it can be saved."
+    );
+    offlineErr.cause = err;
+    offlineErr.offline = true;
+    if (!navigator.onLine && isQueueableMutation(path, method, isFormData)) {
+      const item = enqueueMutation({ path, method, body, headers: { "Content-Type": "application/json" } });
+      if (item) {
+        window.dispatchEvent(new CustomEvent("fryday:offline-queued", { detail: { item } }));
+        return { queued: true, offline: true, path, method };
+      }
+    }
+    throw offlineErr;
+  }
   return handleResponse(res);
 }
 
@@ -115,7 +136,19 @@ export async function apiFetchMeta(path, options = {}) {
       ? JSON.stringify(options.body)
       : options.body;
 
-  const res = await fetch(path, { ...options, credentials: "same-origin", headers, body });
+  let res;
+  try {
+    res = await fetch(path, { ...options, credentials: "same-origin", headers, body });
+  } catch (err) {
+    const offlineErr = new Error(
+      navigator.onLine
+        ? "The server could not be reached. Check your connection and try again."
+        : "You are offline. This view needs cached data or a connection."
+    );
+    offlineErr.cause = err;
+    offlineErr.offline = true;
+    throw offlineErr;
+  }
   const data = await handleResponse(res);
   const total = Number(res.headers.get("X-Total-Count"));
   return { data, total: Number.isFinite(total) ? total : null, headers: res.headers };

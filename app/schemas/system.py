@@ -52,6 +52,11 @@ class SettingsUpdateRequest(BaseModel):
     settings: dict[str, str] = Field(min_length=1)
 
 
+class LogClearRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=500)
+    scope: str = Field(default="audit", pattern="^(audit|session|all)$")
+
+
 class AuditLogOut(BaseModel):
     id: int
     user_id: int | None = None

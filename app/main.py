@@ -13,8 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
 from app.api.router import api_router
+from app.core.audit import log_audit
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.logging_config import configure_logging
 from app.core.security import ACCESS_COOKIE_NAME, CSRF_COOKIE_NAME, constant_time_equals
 from app.services.challenge_service import ensure_challenge_defaults
@@ -81,6 +82,27 @@ def create_app() -> FastAPI:
     async def unhandled_exception_handler(request: Request, exc: Exception):
         req_id = getattr(request.state, "request_id", uuid4().hex[:12])
         logger.exception("Unhandled error request_id=%s method=%s path=%s", req_id, request.method, request.url.path)
+        # Persist fatal errors into the unified activity log (best effort; never mask the 500 response).
+        try:
+            with SessionLocal() as audit_db:
+                log_audit(
+                    audit_db,
+                    action="SYSTEM_ERROR",
+                    entity_type="http_request",
+                    entity_id=req_id,
+                    user=None,
+                    details={
+                        "request_id": req_id,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "error_type": type(exc).__name__,
+                        "message": str(exc)[:2000],
+                    },
+                    request=request,
+                )
+                audit_db.commit()
+        except Exception:  # pragma: no cover - diagnostic path must never crash the response
+            logger.exception("Failed to persist SYSTEM_ERROR audit entry request_id=%s", req_id)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "An unexpected server error occurred.", "request_id": req_id},
@@ -158,6 +180,40 @@ def create_app() -> FastAPI:
     @app.get("/", include_in_schema=False)
     def serve_spa():
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        return FileResponse(
+            STATIC_DIR / "sw.js",
+            media_type="application/javascript",
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+        )
+
+    @app.get("/api/app/downloads", include_in_schema=False)
+    def app_downloads():
+        """Public availability map for the installable app packages."""
+        downloads = STATIC_DIR / "downloads"
+        packages = {
+            "windows": ("Fryday-Setup-Windows.exe", "Windows 10/11 installer"),
+            "macos": ("Fryday-macOS.dmg", "macOS universal disk image"),
+        }
+        platforms = {}
+        for key, (filename, label) in packages.items():
+            path = downloads / filename
+            platforms[key] = {
+                "label": label,
+                "available": path.is_file(),
+                "url": f"/static/downloads/{filename}",
+                "size_bytes": path.stat().st_size if path.is_file() else None,
+            }
+        return {
+            "pwa": {
+                "available": True,
+                "manifest": "/static/manifest.json",
+                "note": "Install from the browser for the full offline-capable app on Windows, macOS and Android.",
+            },
+            "platforms": platforms,
+        }
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

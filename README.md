@@ -1,18 +1,28 @@
-# Fryday
+﻿# Fryday
 
-### *Messy work, sorted by Friday.*
+### HR + PMO operations, audited end to end.
 
-**Fryday** is an HR + PMO performance-operations platform. It pulls messy day-to-day inputs — Scrum stand-up PDFs, HRMS attendance Excel, bulk EOD text, project tasks and blockers — into one exception-first workspace, then turns them into evidence-traceable monthly performance reviews.
+**Fryday** is an HR + PMO performance-operations platform. It pulls day-to-day inputs â€” Scrum stand-up PDFs, HRMS attendance Excel, bulk EOD text, project tasks and blockers â€” into one exception-first workspace, then turns them into evidence-traceable monthly performance reviews.
 
-Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and a hardened **Docker + Caddy** deployment.
+Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, an installable offline **PWA**, and a hardened **Docker + Caddy** deployment.
 
 <p>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.141-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-86%20passing-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-93%20passing-brightgreen">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f">
+  <img alt="Powered by SSP" src="https://img.shields.io/badge/powered%20by-SSP-ff6b35">
 </p>
+
+---
+
+## End-to-end operation flow
+
+![Fryday end-to-end HR and PMO operation flow](docs/assets/fryday-operation-flow.png)
+
+One shared record connects ingestion, exception review, evidence-linked evaluation, the three-gate monthly sign-off, reporting and the audit trail. Unsigned imports can be corrected or deleted; signed-off data is locked. The same workspace runs as an installable app on Windows, macOS and Android, with an offline queue that syncs on reconnect.
 
 ---
 
@@ -27,6 +37,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 - [Demo / test accounts](#demo--test-accounts)
 - [Configuration](#configuration)
 - [API & interactive docs](#api--interactive-docs)
+- [Native & offline apps](#native--offline-apps)
 - [Testing & quality](#testing--quality)
 - [Operations](#operations)
 - [Project structure](#project-structure)
@@ -37,11 +48,7 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 
 ## Screenshots
 
-**Login** — branded sign-in with dark/light glass UI.
-
-![Login](docs/screenshots/01-login.png)
-
-**Super Admin dashboard** — portfolio-level pulse across HR, PMO, delivery and compliance.
+**Dashboard** â€” portfolio-level pulse across HR, PMO, delivery and compliance.
 
 ![Dashboard](docs/screenshots/02-dashboard-overview.png)
 
@@ -73,11 +80,12 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 
 ## What Fryday does
 
-**Ingest the mess**
+**Ingest operational data**
 - Scrum / stand-up **PDF, Excel and CSV** ingestion (Google-Sheets table + text + **Tesseract OCR** fallback, manual column mapping, duplicate protection).
 - **HRMS attendance Excel** import with column mapping and overwrite guard.
 - **Bulk EOD** parsing (`.txt` / `.csv` / pasted text) for many employees at once.
 - Strict **magic-byte + extension + size** validation on every upload.
+- **Correct mistakes safely:** mistaken upload batches can be deleted with confirmation and file cleanup while they are unsigned. Once a linked HR/PMO evaluation is approved or an EOD row is verified, the batch is locked with a clear reason.
 
 **See only the exceptions**
 - **Daily Cockpit** with exception queues (missing EOD, late check-ins, blockers, missing scrum, etc.) and an evidence drawer.
@@ -88,16 +96,19 @@ Built with **FastAPI**, **PostgreSQL 16**, a zero-build **vanilla-JS SPA**, and 
 - A weekly recap email and a nightly refresh job keep progress in sync; targets scale with the configured working week (5/6/7-day) and holiday calendar, and official HR/PMO scores are never affected.
 
 **Evaluate with evidence**
-- **HR evaluation** across **6 parameters** and **PMO evaluation** across **8 parameters**, each 1–5, tied to factual evidence (attendance, leaves, tasks, EOD, blockers).
-- **Monthly sign-off** workflow with management approval, plus per-employee **PDF/Excel dossiers** and management summaries separating *Measured Data* from *Reviewer Observations*.
+- **HR evaluation** across **6 parameters** and **PMO evaluation** across **8 parameters**, each 1â€“5, tied to factual evidence (attendance, leaves, tasks, EOD, blockers).
+- **Monthly sign-off** enforces a strict **HR â†’ PMO â†’ management** gate sequence. Terminal decisions cannot be replayed, rejection requires remarks, and duplicate decisions return a conflict instead of silently overwriting history.
+- Per-employee **PDF/Excel dossiers** and management summaries separate *Measured Data* from *Reviewer Observations*.
 
 **Operate it safely**
 - Revocable DB-backed sessions, CSRF protection, strict CSP/security headers, immutable audit log.
+- **Unified Activity & Logs center**: audit trail, security events, login sessions and fatal server errors in one filterable timeline, with per-page clear (active sessions are protected).
 - **Brute-force lockout** with per-account cooldown, **real TOTP 2FA** (authenticator apps), and runtime-enforced password/session policy from Config Center.
-- **Encrypted, checksum-verified** database backups with atomic restore and optional S3-compatible offsite storage.
+- **Encrypted, checksum-verified** database backups with atomic restore, explicit per-archive deletion, and optional S3-compatible offsite storage.
 - Scheduled jobs (nightly backup, daily pulse) via a dedicated **worker** service.
 - **MCP** token tooling for scoped automation (rate-limited, audited).
 - **Smart Assist** (LLM) is Super Admin-only; MCP tools remain the deterministic execution layer behind it.
+- **Installable PWA** on Windows, macOS and Android, plus Electron desktop shells for Windows and macOS, with a service-worker app shell, cached reads and an offline mutation queue for tasks, blockers, EOD and notifications.
 
 ---
 
@@ -107,21 +118,21 @@ Fryday has **four roles**. Data visibility is enforced server-side through a sin
 
 | Capability | `super_admin` | `project_manager` (PMO) | `hr` | `employee` |
 |---|:---:|:---:|:---:|:---:|
-| Dashboard / cockpit | All | Own projects | All | — |
+| Dashboard / cockpit | All | Own projects | All | â€” |
 | Employees | Full | Own projects only | Full | Own record only |
-| HR evaluations (6 params) | ✅ | — | ✅ | — |
-| PMO evaluations (8 params) | ✅ | Own projects | — | — |
-| Monthly sign-off | ✅ | Own projects | ✅ | — |
-| Scrum & EOD upload | ✅ | ✅ | — | — |
-| HRMS attendance upload | ✅ | — | ✅ | — |
-| Tasks & blockers | Full | Own projects | — | Own tasks |
+| HR evaluations (6 params) | âœ… | â€” | âœ… | â€” |
+| PMO evaluations (8 params) | âœ… | Own projects | â€” | â€” |
+| Monthly sign-off | âœ… | Own projects | âœ… | â€” |
+| Scrum & EOD upload | âœ… | âœ… | â€” | â€” |
+| HRMS attendance upload | âœ… | â€” | âœ… | â€” |
+| Tasks & blockers | Full | Own projects | â€” | Own tasks |
 | Reports & analytics | Full | Project-scoped | Full | Own finalized reports |
-| Config Center | Read + write | Read + write | Read | — |
-| Users & sessions | Manage (only SA may create SA) | Create PM/HR/Employee | — | — |
-| Audit logs | ✅ | ✅ | ✅ | — |
-| Backups & restore | ✅ | — | — | — |
-| MCP tokens | ✅ | ✅ | — | — |
-| Challenges, XP & streaks | ✅ | ✅ | ✅ | ✅ |
+| Config Center | Read + write | Read + write | Read | â€” |
+| Users & sessions | Manage (only SA may create SA) | Create PM/HR/Employee | â€” | â€” |
+| Activity & Logs | Read + clear | Read (own scope) | Read | â€” |
+| Backups, restore & delete | âœ… | â€” | â€” | â€” |
+| MCP tokens | âœ… | âœ… | â€” | â€” |
+| Challenges, XP & streaks | âœ… | âœ… | âœ… | âœ… |
 
 **Guardrails baked into the API**
 - Only **one** `super_admin` may exist; only a `super_admin` can create another.
@@ -134,14 +145,14 @@ Fryday has **four roles**. Data visibility is enforced server-side through a sin
 ## Architecture
 
 ```
-Browser  ──HTTPS──▶  Caddy (:80/:443, auto-TLS)  ──▶  FastAPI app (:8000)
-                                                          │
-                                          SQLAlchemy 2.0  │
-                                                          ▼
+Browser  â”€â”€HTTPSâ”€â”€â–¶  Caddy (:80/:443, auto-TLS)  â”€â”€â–¶  FastAPI app (:8000)
+                                                          â”‚
+                                          SQLAlchemy 2.0  â”‚
+                                                          â–¼
                                               PostgreSQL 16 (Docker)
-                                                          ▲
+                                                          â–²
                                         worker (APScheduler, no port)
-                                        nightly backup · scheduled jobs
+                                        nightly backup Â· scheduled jobs
 ```
 
 | Layer | Technology |
@@ -152,15 +163,15 @@ Browser  ──HTTPS──▶  Caddy (:80/:443, auto-TLS)  ──▶  FastAPI ap
 | Parsing / export | PyMuPDF, PyTesseract, Pandas, OpenPyXL, ReportLab |
 | Frontend | HTML, CSS, vanilla ES modules, Chart.js (no build step) |
 | Runtime | Docker Compose: `app`, `worker`, `db`, `proxy` (Caddy) |
-| CI | GitHub Actions: test → build/push image → optional SSH deploy |
+| CI | GitHub Actions: test â†’ build/push image â†’ optional SSH deploy |
 
 **Runtime roles share one image** (`entrypoint.sh`):
 
 | Service | Role | Host port |
 |---|---|---|
-| `app` | Web server (runs migrations on start) | `127.0.0.1:8080 → 8000` |
+| `app` | Web server (runs migrations on start) | `127.0.0.1:8080 â†’ 8000` |
 | `worker` | APScheduler worker (scheduler + backups) | none |
-| `db` | PostgreSQL 16 | `127.0.0.1:5434 → 5432` |
+| `db` | PostgreSQL 16 | `127.0.0.1:5434 â†’ 5432` |
 | `proxy` | Caddy reverse proxy + automatic TLS | `80`, `443` |
 
 ---
@@ -269,7 +280,7 @@ python scripts/seed_users.py
 
 Options: `--reset-passwords`, `--password 'NewStrong@123'`, `--dry-run`.
 
-> ⚠️ These are **development credentials**. Rotate or delete them before production.
+> âš ï¸ These are **development credentials**. Rotate or delete them before production.
 
 ---
 
@@ -279,7 +290,7 @@ Configuration comes from environment variables / `.env` (see [`.env.example`](.e
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SECRET_KEY` | dev value | JWT signing key — **must** be changed in production |
+| `SECRET_KEY` | dev value | JWT signing key â€” **must** be changed in production |
 | `DATABASE_URL` | local Postgres | SQLAlchemy connection string |
 | `ENVIRONMENT` | `development` | `development` / `staging` / `production` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Access token lifetime |
@@ -299,7 +310,7 @@ Runtime-tunable values (weights, grace periods, retention, etc.) are also editab
 ## API & interactive docs
 
 - Base path: **`/api`**
-- **121 paths / 146 operations** across 16 modules.
+- **125 paths / 150 operations** across 16 modules.
 - Interactive OpenAPI: **`/docs`** (Swagger UI) and **`/redoc`**; raw spec at **`/openapi.json`**.
 
 **Auth model**
@@ -321,13 +332,13 @@ Returns a JWT plus HttpOnly `Fryday_access` / `Fryday_refresh` cookies and a rea
 > curl -b cookies.txt http://127.0.0.1:8080/api/auth/me
 > ```
 
-API groups include: `auth`, `users`, `employees`, `departments`/`designations`, `projects`/`assignments`, `leaves`, `tasks`/`blockers`/`deliveries`, `uploads` (18 endpoints), `hr-evaluations`, `pmo-evaluations`, `monthly`, `dashboards`, `daily`, `reports`, `config-center`, `challenges`, `ai`, `mcp`, `audit-logs`, `backups`, `schedules`, `system`, `health`.
+API groups include: `auth`, `users`, `employees`, `departments`/`designations`, `projects`/`assignments`, `leaves`, `tasks`/`blockers`/`deliveries`, `uploads` (19 endpoints), `hr-evaluations`, `pmo-evaluations`, `monthly`, `dashboards`, `daily`, `reports`, `config-center`, `challenges`, `ai`, `mcp`, `audit-logs`, `system` (activity logs + clear), `backups` (list/create/download/restore/delete), `schedules`, `health`.
 
 ---
 
-## MCP (Model Context Protocol) — AI tool access
+## MCP (Model Context Protocol) â€” AI tool access
 
-Fryday exposes a **role-scoped MCP-style tool API** at `/api/mcp` (served by the same FastAPI app). It never bypasses services, RBAC, or project scoping — tools are computed through the existing business layer.
+Fryday exposes a **role-scoped MCP-style tool API** at `/api/mcp` (served by the same FastAPI app). It never bypasses services, RBAC, or project scoping â€” tools are computed through the existing business layer.
 
 **Available tools (8):**
 
@@ -335,10 +346,10 @@ Fryday exposes a **role-scoped MCP-style tool API** at `/api/mcp` (served by the
 |---|---|
 | `get_missing_eods` | List employees missing EOD for a date (scope-bound). |
 | `get_daily_pulse_summary` | Daily pulse summary + top exceptions. |
-| `get_exceptions` | Exceptions/discrepancies (missing EOD, delays, blockers…). |
+| `get_exceptions` | Exceptions/discrepancies (missing EOD, delays, blockersâ€¦). |
 | `trace_employee_monthly_evidence` | Monthly evidence dossier trace for an employee. |
 | `draft_report` | Draft a report payload (no side effects). |
-| `run_daily_pulse` | Compute/apply daily pulse (requires `confirm=true` → human approval). |
+| `run_daily_pulse` | Compute/apply daily pulse (requires `confirm=true` â†’ human approval). |
 | `get_config` | Sanitized settings/config snapshot. |
 | `health_check` | Service health. |
 
@@ -365,7 +376,27 @@ curl -X POST http://127.0.0.1:8080/api/mcp/tools/call \
   -d '{"name":"get_missing_eods","arguments":{"target_date":"2026-12-04"}}'
 ```
 
-> The raw token is returned **once** at creation — store it securely. Tokens are scoped by the owning user’s roles and audited (`MCP_TOOLS_LIST`, tool execution logs).
+> The raw token is returned **once** at creation â€” store it securely. Tokens are scoped by the owning userâ€™s roles and audited (`MCP_TOOLS_LIST`, tool execution logs).
+
+---
+
+## Native & offline apps
+
+Fryday is installable from the login page via **Download or install app**. The browser install prompt is the fastest path to the same desktop-class app on Windows, macOS and Android. Native desktop builds are available for teams that distribute signed packages; mobile installs as a PWA:
+
+| Platform | Package | Source |
+|---|---|---|
+| Windows 10/11 | `Fryday-Setup-Windows.exe` | `native/desktop` (Electron) |
+| macOS | `Fryday-macOS.dmg` | `native/desktop` (Electron) |
+| Android / iOS | Browser install (PWA) | No package needed |
+
+Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md).
+
+**Offline behavior**
+- The service worker caches the app shell and recent API reads (per signed-in token) so installed sessions can reopen without a connection.
+- Operational writes to tasks, blockers, single EOD and notification state are queued in the browser and replayed in order on reconnect. The connectivity bar shows pending changes and a manual **Sync now** action.
+- Admin, security, upload and configuration writes are never queued; they fail with a clear connection-required message rather than pretending to save.
+- File uploads require a connection because they are streamed and validated server-side.
 
 ---
 
@@ -378,7 +409,7 @@ ruff check app scripts tests           # All checks passed
 mypy app --ignore-missing-imports      # no errors
 ```
 
-- **86 tests** across 19 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, uploads & parsers, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, and a full QA regression.
+- **93 tests** across 20 modules cover auth/RBAC, lockout & 2FA, pagination, employee matching, HR/PMO evaluations, three-gate monthly sign-off guards, uploads & parsers, upload/backup deletion locks, unified activity logs, cockpit/reports, scheduler, MCP, backups, business-day resolution, challenges/XP/kudos, AI provider rotation, PWA metadata, and a full QA regression.
 - Locally the suite can use temporary SQLite for fast loops; **CI always runs it against PostgreSQL 16** via `TEST_DATABASE_URL`, so production-only behaviour is exercised too.
 - CI (`.github/workflows/ci-deploy.yml`) gates on `ruff`, `mypy`, JS syntax, and the PostgreSQL test suite on every push/PR, then builds and pushes the image on `main`.
 
@@ -397,14 +428,14 @@ git pull && docker compose up -d --build
 # manual backup (also runs nightly at 02:00 via worker)
 docker compose exec -T worker python scripts/backup_db.py
 
-# restore (DESTRUCTIVE — verify on staging first)
+# restore (DESTRUCTIVE â€” verify on staging first)
 docker compose exec -T app python scripts/restore_db.py --file <backup.zip.enc> --yes
 
 # list backups
 docker compose exec -T app python -c "from app.services.backup_service import list_database_backups; import json; print(json.dumps(list_database_backups(), indent=2))"
 ```
 
-- **Health:** `GET /api/health` · **Metrics:** `GET /api/system/metrics`
+- **Health:** `GET /api/health` Â· **Metrics:** `GET /api/system/metrics`
 - Backups are **SHA-256 verified**, optionally **Fernet-encrypted**, prunable locally and on S3-compatible storage.
 - See [`docs/DEPLOY.md`](docs/DEPLOY.md) for VPS/Oracle deployment, TLS, and the documented restore drill.
 
@@ -422,19 +453,20 @@ app/
   static/         # SPA: js/ (app, core, api, views/), css/, vendor/
   main.py         # app factory, middleware, security headers, lifespan
 alembic/          # schema migrations (11 revisions)
-scripts/          # seed_users, backup_db, restore_db, worker, SSL helpers
-tests/            # pytest suite (19 modules)
-docs/             # API, schema, deployment, PRD, workscope, audit, screenshots
-docker-compose.yml · Dockerfile · entrypoint.sh · Caddyfile · .env.example
+scripts/          # seed_users, backup_db, restore_db, worker, flow diagram, SSL helpers
+tests/            # pytest suite (20 modules)
+docs/             # API, schema, deployment, PRD, workscope, audit, screenshots, flow asset
+native/           # Electron desktop shell (Windows/macOS)
+docker-compose.yml Â· Dockerfile Â· entrypoint.sh Â· Caddyfile Â· .env.example
 ```
 
 ---
 
 ## Audit & roadmap
 
-A full A-to-Z review — architecture, security, RBAC/scoping, tests, ops, docs, and a phased improvement plan — lives in **[`docs/AUDIT_REPORT.md`](docs/AUDIT_REPORT.md)**.
+A full A-to-Z review â€” architecture, security, RBAC/scoping, tests, ops, docs, and a phased improvement plan â€” lives in **[`docs/AUDIT_REPORT.md`](docs/AUDIT_REPORT.md)**.
 
-**Hardening shipped (F0–F8):** runtime-enforced security policy, per-account login lockout, real TOTP 2FA, paginated list endpoints, PostgreSQL-backed CI tests, `ruff`/`mypy`/JS gates, and corrected documentation.
+**Hardening shipped (F0â€“F8):** runtime-enforced security policy, per-account login lockout, real TOTP 2FA, paginated list endpoints, PostgreSQL-backed CI tests, `ruff`/`mypy`/JS gates, and corrected documentation.
 
 **Next up (P2 roadmap):** SSO/OIDC (with 2FA recovery codes), escape-by-default templating refactor, configurable per-department evaluation templates, multi-step approval SLAs, expanded employee self-service, analytics/forecasting, Slack/Teams + HRIS integrations, hash-chained audit export, and a public API/webhooks.
 
@@ -457,4 +489,12 @@ A full A-to-Z review — architecture, security, RBAC/scoping, tests, ops, docs,
 
 ---
 
-<p align="center"><em>Fryday — messy work, sorted by Friday.</em></p>
+<p align="center"><em>Fryday â€” HR and PMO operations, audited end to end. Powered by SSP.</em></p>
+
+---
+
+## License
+
+Fryday is released under the **MIT License** - see [LICENSE](LICENSE).
+
+The complete A-to-Z HR + PMO operations system is **powered by SSP**.

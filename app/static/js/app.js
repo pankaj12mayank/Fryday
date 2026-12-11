@@ -1,4 +1,5 @@
 import { apiFetch, clearAuthSession, getStoredUser, getToken, setAuthSession } from "./api.js";
+import { flushQueue, getQueuedCount, initOfflineSync } from "./offline.js";
 import {
   $,
   WORDMARK_HTML,
@@ -123,9 +124,9 @@ const R_ALL = [...R_STAFF, ...R_EMP];
 const VIEW_META = {
   today: ["Today", "One screen: what needs you now", renderTodayView, R_ALL],
   evaluate: ["Evaluate", "HR, PMO & monthly sign-off", renderEvaluateHubView, R_STAFF],
-  admin_hub: ["Admin", "Configuration, users, audit, backups & MCP", renderAdminHubView, R_STAFF],
+  admin_hub: ["Admin", "Configuration, users, activity, backups & MCP", renderAdminHubView, R_STAFF],
   my_eod: ["My EOD", "Submit and review your end-of-day updates", renderMyEodView, R_EMP],
-  overview: ["Dashboard", "Messy work, sorted by Friday.", renderOverview, R_STAFF],
+  overview: ["Dashboard", "Operational overview across attendance, delivery and sign-offs", renderOverview, R_STAFF],
   hr_dashboard: ["HR Dashboard", "Attendance, punctuality, leave compliance & HR exceptions", renderHrDashboard, [...R_SA, ...R_HR]],
   pmo_dashboard: ["PMO Dashboard", "Scrum, EOD discipline, blockers & delivery tracking", renderPmoDashboard, [...R_SA, ...R_PM]],
   team_analytics: ["Team Analytics", "Cross-team HR, PMO, compliance & delivery trends", renderTeamAnalyticsView, R_STAFF],
@@ -144,7 +145,7 @@ const VIEW_META = {
   config: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, R_STAFF],
   settings: ["Config Center", "13-tab workspace rules, scoring weights, schedules & security", renderConfigCenterView, R_STAFF],
   users: ["Users & Sessions", "Account RBAC management and active JWT session revocation", renderUsersView, R_STAFF],
-  audit_logs: ["Audit Logs", "Immutable trail of logins, uploads, scores, approvals & backups", renderAuditLogsView, R_STAFF],
+  audit_logs: ["Activity & Logs", "Sessions, security events, approvals, uploads and fatal errors", renderAuditLogsView, R_STAFF],
   backups: ["Backup & Restore", "SHA-256 verified ZIP snapshots & atomic restore", renderBackupsView, R_SA],
   smart_assist: ["Smart Assist", "Ask Fryday, cited remark drafts & explainable early warnings", renderSmartAssistView, R_STAFF],
   mcp: ["MCP Config", "Role-scoped Fryday MCP tools & connector security status", renderMcpView, R_STAFF],
@@ -167,11 +168,13 @@ function showAuth() {
   loader.hide(true);
   $("#app-shell")?.classList.add("hidden");
   $("#lgn")?.classList.add("on");
+  updateOfflineBar();
 }
 
 function showApp() {
   $("#lgn")?.classList.remove("on");
   $("#app-shell")?.classList.remove("hidden");
+  updateOfflineBar();
 }
 
 function buildSidebar() {
@@ -258,13 +261,190 @@ async function checkSession() {
     await navigate(defaultViewFor(currentUser));
   } catch {
     currentUser = getStoredUser();
+    if (currentUser && !navigator.onLine) {
+      // Keep the installed workspace usable offline; privileged writes still
+      // require a live session and are rejected or queued explicitly.
+      showApp();
+      await navigate(defaultViewFor(currentUser));
+      toast("Offline mode. Showing your last cached workspace.", "wr");
+      return;
+    }
     showAuth();
   }
+}
+
+let deferredInstallPrompt = null;
+
+function updateOfflineBar() {
+  const bar = $("#offline-bar");
+  if (!bar) return;
+  const pending = getQueuedCount();
+  const offline = !navigator.onLine;
+  if (!currentUser || (!offline && pending === 0)) {
+    bar.classList.add("hidden");
+    return;
+  }
+  bar.classList.remove("hidden");
+  bar.classList.toggle("online", !offline);
+  const text = $("#offline-text");
+  if (text) {
+    if (offline) {
+      text.textContent = pending
+        ? `Offline mode · ${pending} change${pending === 1 ? "" : "s"} queued for sync`
+        : "Offline mode · showing the installed workspace";
+    } else {
+      text.textContent = `${pending} change${pending === 1 ? "" : "s"} waiting to sync`;
+    }
+  }
+  const syncBtn = $("#offline-sync");
+  if (syncBtn) syncBtn.hidden = offline || pending === 0;
+}
+
+function initConnectivityUi() {
+  updateOfflineBar();
+  window.addEventListener("online", () => {
+    updateOfflineBar();
+    flushQueue().catch(() => {});
+  });
+  window.addEventListener("offline", updateOfflineBar);
+  window.addEventListener("fryday:offline-queued", () => {
+    updateOfflineBar();
+    toast("Saved offline. This change will sync when the connection returns.", "wr");
+  });
+  window.addEventListener("fryday:offline-synced", (event) => {
+    updateOfflineBar();
+    const { synced, failed } = event.detail || {};
+    if (synced) toast(`${synced} offline change${synced === 1 ? "" : "s"} synced.`, "ok");
+    if (failed) toast(`${failed} queued change${failed === 1 ? "" : "s"} could not be applied.`, "er");
+  });
+  window.addEventListener("fryday:offline-sync-failed", updateOfflineBar);
+  $("#offline-sync")?.addEventListener("click", async () => {
+    const res = await flushQueue().catch(() => null);
+    if (!res) toast("Sync could not start. Check your connection.", "er");
+    updateOfflineBar();
+  });
+  initOfflineSync();
+}
+
+function initServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker
+    .register("/sw.js", { scope: "/" })
+    .catch(() => {
+      // Offline support is progressive; never block sign-in if registration fails.
+    });
+}
+
+function initAppDownload() {
+  const dialog = $("#app-download");
+  const openBtn = $("#app-download-open");
+  const closeBtn = $("#app-download-close");
+  if (!dialog || !openBtn) return;
+
+  const close = () => {
+    dialog.hidden = true;
+  };
+  const open = async () => {
+    dialog.hidden = false;
+    const status = $("#app-download-status");
+    if (status) status.textContent = "Checking available packages…";
+    try {
+      const res = await apiFetch("/api/app/downloads");
+      const map = {
+        windows: ["#dl-win", "#dl-win-label"],
+        macos: ["#dl-mac", "#dl-mac-label"],
+      };
+      let availableCount = 0;
+      for (const [key, [linkSel, labelSel]] of Object.entries(map)) {
+        const info = res.platforms?.[key];
+        const link = document.querySelector(linkSel);
+        const label = document.querySelector(labelSel);
+        if (info?.available) {
+          availableCount += 1;
+          if (link) {
+            link.href = info.url;
+            link.setAttribute("aria-disabled", "false");
+            link.setAttribute("download", "");
+          }
+          if (label) label.textContent = `Native package · ${(info.size_bytes / (1024 * 1024)).toFixed(1)} MB`;
+        } else if (label) {
+          label.textContent = "Not published on this server yet";
+        }
+      }
+      if (status) {
+        status.textContent =
+          availableCount > 0
+            ? `${availableCount} native package${availableCount === 1 ? "" : "s"} available. The web install works on every supported platform.`
+            : "No native packages are published on this server yet. Use Install now for the same offline-capable app on Windows, macOS and Android.";
+      }
+    } catch {
+      if (status) status.textContent = "Package availability could not be checked. Use Install now to add Fryday from the browser.";
+    }
+  };
+
+  openBtn.addEventListener("click", open);
+  closeBtn?.addEventListener("click", close);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !dialog.hidden) close();
+  });
+
+  $("#pwa-install")?.addEventListener("click", async () => {
+    if (window.matchMedia("(display-mode: standalone)").matches) {
+      toast("Fryday is already installed on this device.", "in");
+      return;
+    }
+    if (!deferredInstallPrompt) {
+      toast("Open your browser menu and choose Install app or Add to Home screen.", "in");
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } finally {
+      deferredInstallPrompt = null;
+    }
+  });
+}
+
+function initLoginVisualMotion() {
+  const visual = $("#login-visual");
+  const stage = visual?.querySelector(".lv-stage");
+  const section = $("#lgn");
+  if (!visual || !stage || !section) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  section.addEventListener("pointermove", (event) => {
+    const rect = visual.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    stage.style.setProperty("--rx", `${((0.5 - y) * 7).toFixed(2)}deg`);
+    stage.style.setProperty("--ry", `${((x - 0.5) * 10).toFixed(2)}deg`);
+  });
+  section.addEventListener("pointerleave", () => {
+    stage.style.setProperty("--rx", "0deg");
+    stage.style.setProperty("--ry", "0deg");
+  });
 }
 
 function initLoginScreen() {
   $("#lgl").innerHTML = `<div class="lg">${logoSvg(40)}</div>${WORDMARK_HTML}`;
   bindOtpInputs($("#otp"));
+  initLoginVisualMotion();
+
+  const rememberedEmail = localStorage.getItem("fryday_remember_email");
+  if (rememberedEmail) {
+    $("#em").value = rememberedEmail;
+    $("#rem-me").checked = true;
+  } else if ($("#rem-me")) {
+    $("#rem-me").checked = false;
+  }
+
+  const persistRememberedEmail = () => {
+    if ($("#rem-me")?.checked) localStorage.setItem("fryday_remember_email", $("#em").value.trim());
+    else localStorage.removeItem("fryday_remember_email");
+  };
 
   // Show demo role quick-fill chips ONLY when ?demo=1 query param is passed (never in normal production URL)
   const qp = new URLSearchParams(window.location.search);
@@ -319,9 +499,11 @@ function initLoginScreen() {
       pending2faToken = null;
       pending2faUser = null;
       pending2faCsrf = null;
+      persistRememberedEmail();
       $("#s2").style.display = "none";
       $("#s1").style.display = "block";
       showApp();
+      flushQueue().catch(() => {});
       await navigate(defaultViewFor(currentUser));
       toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
     } catch (err) {
@@ -370,7 +552,9 @@ function initLoginScreen() {
       }
       setAuthSession(res.access_token, res.user, res.csrf_token || null);
       currentUser = res.user;
+      persistRememberedEmail();
       showApp();
+      flushQueue().catch(() => {});
       await navigate(defaultViewFor(currentUser));
       toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
     } catch (err) {
@@ -490,10 +674,10 @@ function bindGlobalEvents() {
         </div>`
       );
       $("#notif-mark-all")?.addEventListener("click", async () => {
-        await apiFetch("/api/notifications/read-all", { method: "POST" });
+        const res = await apiFetch("/api/notifications/read-all", { method: "POST" });
         refreshNotificationsCount();
         closeModal();
-        toast("Notifications marked read.", "ok");
+        toast(res?.queued ? "Notifications marked read offline and will sync later." : "Notifications marked read.", res?.queued ? "wr" : "ok");
       });
     } catch (err) {
       toast(err.message, "er");
@@ -504,8 +688,16 @@ function bindGlobalEvents() {
     currentUser = null;
     showAuth();
   });
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+  });
 }
 
 initLoginScreen();
+initAppDownload();
+initConnectivityUi();
+initServiceWorker();
 bindGlobalEvents();
 checkSession();

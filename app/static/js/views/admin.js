@@ -43,7 +43,7 @@ const TAB_KEYS = {
   challenges: ["challenge_enabled", "challenge_target_pct", "challenge_daily_xp_cap", "challenge_eod_cutoff", "challenge_backdate_days", "challenge_leaderboard_enabled"],
   attendance: ["standard_checkin_time", "late_grace_minutes", "working_days"],
   auto_app: ["auto_approve_enabled", "auto_approve_threshold"],
-  data_sources: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "drive_client_id", "drive_client_secret", "drive_folder_id", "email_inbox_host", "email_inbox_port", "email_inbox_user", "email_inbox_password"],
+  data_sources: ["drive_client_id", "drive_client_secret", "drive_folder_id", "email_inbox_host", "email_inbox_port", "email_inbox_user", "email_inbox_password"],
   schedules: ["backup_schedule_cron"],
   notifications: ["notification_email_enabled", "notification_slack_enabled", "slack_webhook_url", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "email_template_daily_digest_subject", "email_template_daily_digest_body", "email_template_report_subject", "email_template_report_body", "email_template_challenge_weekly_subject", "email_template_challenge_weekly_body"],
   smart_assist: ["smart_assist_enabled", "smart_assist_provider", "smart_assist_api_key", "smart_assist_model"],
@@ -69,13 +69,44 @@ const TEST_CONNECTABLE = {
   smart_assist_api_key: "smart_assist",
 };
 
+const TEST_LABEL = {
+  smtp: "Email / SMTP",
+  drive: "Google Drive",
+  email_inbox: "Email inbox (IMAP)",
+  smart_assist: "Smart Assist",
+};
+
+const TEST_HINT = {
+  smtp: "Checks the SMTP host, port and credentials.",
+  drive: "Validates the Drive OAuth client credentials.",
+  email_inbox: "Connects to the IMAP inbox and opens it read-only.",
+  smart_assist: "Validates the configured AI provider key.",
+};
+
 const MASKED_SECRET = "••••••••";
+
+const TAB_NOTES = {
+  organization: "Brand and organization details used across reports and exports. Holiday dates are ISO YYYY-MM-DD values.",
+  users_scope: "Defaults for new accounts and role visibility. Project Managers only see their assigned projects.",
+  weights: "HR Weight (%) + PMO Weight (%) must sum to exactly 100%. Daily HR sub-weights (attendance + punctuality + compliance) must sum to 100%. Daily PMO sub-weights (scrum + EOD + delivery) must sum to 100%.",
+  challenges: "Engagement engine controls: XP caps, streak rules, leaderboard visibility and EOD cut-off.",
+  attendance: "Shift start, grace window and the working-day pattern used by attendance, streaks and business-day calculations.",
+  auto_app: "Auto-approval only applies to zero-exception records and never bypasses audit logging.",
+  data_sources: "Google Drive and inbox credentials for automatic data ingestion. Secrets are encrypted at rest and never returned in plain text. Email/SMTP is configured under Notifications.",
+  schedules: "Cron expressions use standard 5-field syntax in the organization timezone.",
+  notifications: "Notification switches, Slack webhook, email templates and the single SMTP configuration used to send them.",
+  smart_assist: "Manage up to five OpenAI-compatible AI providers. Active providers rotate automatically; keys stay encrypted.",
+  mcp: "MCP connector configuration and access tokens. Tokens are shown once when created.",
+  data_backup: "Retention applies to verified local backup archives. Download before deleting anything you may need to restore.",
+  security: "Password policy, lockout, session timeout and two-factor requirements. Changes are audited.",
+  branding: "Logo, theme colors and optional custom CSS. Validate contrast before publishing.",
+};
 
 // Keys rendered by dedicated cards instead of the generic settings table.
 const CUSTOM_SETTING_KEYS = {
   smart_assist: ["smart_assist_provider", "smart_assist_api_key", "smart_assist_model"],
-  data_sources: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from"],
   notifications: ["smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from"],
+  mcp: ["mcp_token"],
 };
 
 export async function renderConfigCenterView(container, { user }) {
@@ -102,6 +133,7 @@ export async function renderConfigCenterView(container, { user }) {
     const relevant = keys.filter((k) => !hidden.includes(k)).map((k) => items.find((s) => s.key === k)).filter(Boolean);
     // Smart Assist drives an LLM provider + paid API usage → Super Admin only.
     const editable = activeTab === "smart_assist" ? isSuperAdmin(user) : canEditSettings;
+    const tabLabel = (CONFIG_TABS.find(([id]) => id === activeTab) || [activeTab, activeTab])[1];
 
     const rows = relevant.map((s) => {
       const isBool = s.value === "true" || s.value === "false";
@@ -119,9 +151,7 @@ export async function renderConfigCenterView(container, { user }) {
              </div>`
           : `<input name="setting_${esc(s.key)}" type="${inputType}" value="${esc(s.value)}" ${editable ? "" : "disabled"} />`;
 
-      const testBtn = editable && TEST_CONNECTABLE[s.key]
-        ? `<button type="button" class="btn btn-sm cfg-test-connect" data-source="${esc(TEST_CONNECTABLE[s.key])}" style="margin-left:6px;">Test Connection</button>`
-        : "";
+      const testBtn = "";
 
       const riskFlag = isRisky ? `<span class="tag wr" style="font-size:11px;margin-left:4px;">⚠ Risky</span>` : "";
 
@@ -135,28 +165,52 @@ export async function renderConfigCenterView(container, { user }) {
 
     const testSources = [...new Set(relevant.map((s) => TEST_CONNECTABLE[s.key]).filter(Boolean))];
     const testHeader = testSources.length
-      ? `<div class="alert alert-in mb">Test Connections available: ${testSources.map((s) => esc(s)).join(", ")}. Use the buttons above after saving credentials.</div>`
+      ? `<div class="glass card-pad mb" id="cfg-test-card">
+           <div class="card-hd"><h3>Connection tests</h3><span class="tag ne">Run after saving</span></div>
+           <p class="mu" style="font-size:12.5px;margin-top:0">Save your credentials first, then run one test per source. Results come from the live endpoint - nothing is reported as successful unless it connects.</p>
+           ${testSources
+             .map(
+               (src) => `<div class="cfg-test-row">
+                 <div><strong>${esc(TEST_LABEL[src] || src)}</strong><div class="mu" style="font-size:12px">${esc(TEST_HINT[src] || "")}</div></div>
+                 <div class="actions">
+                   <button type="button" class="btn btn-sm cfg-test-connect" data-source="${esc(src)}" ${editable ? "" : "disabled"}>Test connection</button>
+                   <span class="cfg-test-result mu" role="status" style="font-size:12px"></span>
+                 </div>
+               </div>`
+             )
+             .join("")}
+         </div>`
       : "";
 
     const customHtml =
       activeTab === "smart_assist"
         ? aiPanelHtml()
-        : activeTab === "data_sources" || activeTab === "notifications"
+        : activeTab === "notifications"
           ? smtpCardHtml()
           : "";
 
     return `
+      <div class="cfg-tab-intro">
+        <div>
+          <h3>${esc(tabLabel)}</h3>
+          <p>${esc(TAB_NOTES[activeTab] || "Workspace configuration for this section.")}</p>
+        </div>
+        <span class="tag ne">${relevant.length} setting${relevant.length === 1 ? "" : "s"}</span>
+      </div>
       ${customHtml}
-      <div class="alert mb">HR Weight (%) + PMO Weight (%) must sum to exactly <strong>100%</strong>. Daily HR sub-weights (attendance + punctuality + compliance) must sum to 100%. Daily PMO sub-weights (scrum + EOD + delivery) must sum to 100%.</div>
       ${testHeader}
       <form id="cfg-form" class="form-stack">
-        <div class="tw">
-          <table>
-            <thead><tr><th>Category</th><th>Setting</th><th>Value</th><th>Description</th></tr></thead>
-            <tbody>${rows.join("")}</tbody>
-          </table>
-        </div>
-        ${editable ? `<div><button type="submit" class="btn pri">Save Settings</button></div>` : `<div class="alert">${activeTab === "smart_assist" ? "Only the Super Admin can modify Smart Assist settings (AI provider usage cost)." : `Read-only mode for ${esc(isHR(user) ? "HR" : user.role)}. Super Admin or Project Manager required to modify rules.`}</div>`}
+        ${
+          relevant.length
+            ? `<div class="tw">
+                 <table>
+                   <thead><tr><th>Category</th><th>Setting</th><th>Value</th><th>Description</th></tr></thead>
+                   <tbody>${rows.join("")}</tbody>
+                 </table>
+               </div>`
+            : `<div class="empty-state">No editable settings in this section yet. Use the dedicated cards above where available.</div>`
+        }
+        ${editable ? `<div class="save-bar"><button type="submit" class="btn pri">Save Settings</button><span class="mu">Only changed values are submitted.</span></div>` : `<div class="alert">${activeTab === "smart_assist" ? "Only the Super Admin can modify Smart Assist settings (AI provider usage cost)." : `Read-only mode for ${esc(isHR(user) ? "HR" : user.role)}. Super Admin or Project Manager required to modify rules.`}</div>`}
       </form>
     `;
   }
@@ -545,9 +599,9 @@ export async function renderConfigCenterView(container, { user }) {
           <span class="tag ${canEditSettings ? "ok" : "ne"}">${canEditSettings ? "Editable Rules" : "Read Only"}</span>
         </div>
         <div class="tabs" role="tablist">
-          ${CONFIG_TABS.map(([id, label]) => `<button type="button" class="tab-btn ${activeTab === id ? "on" : ""}" data-tab="${id}">${esc(label)}</button>`).join("")}
+          ${CONFIG_TABS.map(([id, label]) => `<button type="button" class="tab-btn ${activeTab === id ? "on" : ""}" role="tab" aria-selected="${activeTab === id}" data-tab="${id}">${esc(label)}</button>`).join("")}
         </div>
-        <div id="cfg-panel">${renderTabPanelContent()}</div>
+        <div id="cfg-panel" class="cfg-panel" role="tabpanel">${renderTabPanelContent()}</div>
       </div>
       ${renderTfaCardHtml()}
     `;
@@ -555,6 +609,11 @@ export async function renderConfigCenterView(container, { user }) {
     container.querySelectorAll(".tab-btn[data-tab]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         activeTab = btn.dataset.tab;
+        container.querySelectorAll(".tab-btn[data-tab]").forEach((tabBtn) => {
+          const selected = tabBtn === btn;
+          tabBtn.classList.toggle("on", selected);
+          tabBtn.setAttribute("aria-selected", String(selected));
+        });
         if (activeTab === "smart_assist" && !aiLoaded) {
           try {
             await reloadAiProviders();
@@ -604,17 +663,30 @@ export async function renderConfigCenterView(container, { user }) {
     container.querySelectorAll(".cfg-test-connect").forEach((btn) => {
       btn.addEventListener("click", () => {
         const source = btn.dataset.source;
+        const resultEl = btn.closest(".cfg-test-row")?.querySelector(".cfg-test-result");
         confirmBox(
           `Test ${source} connection?`,
           `A connection test will run against the configured ${source} endpoint using the stored credentials. Continue?`,
           async () => {
+            if (resultEl) {
+              resultEl.textContent = "Testing…";
+              resultEl.style.color = "var(--mu)";
+            }
             try {
               const res = await withLoader(() =>
                 apiFetch("/api/config-center/test-connection", { method: "POST", body: { source } })
               );
               toast(res.message, res.success ? "ok" : "er");
+              if (resultEl) {
+                resultEl.textContent = `${res.success ? "Connected" : "Failed"} · ${res.message}`;
+                resultEl.style.color = res.success ? "var(--ok)" : "var(--er)";
+              }
             } catch (err) {
               toast(err.message, "er");
+              if (resultEl) {
+                resultEl.textContent = `Failed · ${err.message}`;
+                resultEl.style.color = "var(--er)";
+              }
             }
           },
           true

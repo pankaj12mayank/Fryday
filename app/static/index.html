@@ -44,32 +44,46 @@
   <section id="lgn" class="on" aria-label="Sign in">
     <div class="lw">
       <div class="lb">
-        <span class="tag">Internal HR &amp; PMO Operations</span>
-        <h2>Messy work,<br><em>sorted by Friday.</em></h2>
-        <p class="mu" style="max-width:440px;font-size:16px">
-          Scrum, HRMS and EOD in one workspace. Review exceptions only; Fryday organizes attendance, delivery, and traceable sign-offs.
+        <span class="tag">HR &amp; PMO operations platform</span>
+        <h1>One operating view for attendance, delivery and sign-off.</h1>
+        <p class="login-lede">
+          Fryday consolidates Scrum reports, HRMS attendance, end-of-day updates and project delivery into a single,
+          evidence-backed review cycle — so managers act on exceptions, not spreadsheets.
         </p>
-        <div class="fc">
-          <div class="glass">
-            <div class="mu">Daily review</div>
-            <b style="font-size:22px">10–15 min</b>
+        <ul class="login-points">
+          <li><b>Exception-first review</b><span>Daily HR and PMO queues surface only what needs a decision.</span></li>
+          <li><b>Evidence-linked scoring</b><span>Every HR and PMO score stays traceable to measured data.</span></li>
+          <li><b>Three-gate sign-off</b><span>HR, PMO and management approvals in a locked, audited sequence.</span></li>
+        </ul>
+        <div class="login-visual" id="login-visual" aria-hidden="true">
+          <div class="lv-stage">
+            <div class="lv-card lv-main">
+              <div class="lv-top"><span>Operations workspace</span><i class="lv-dot"></i></div>
+              <div class="lv-row"><span>Attendance</span><b>Exception-first</b></div>
+              <div class="lv-row"><span>Delivery</span><b>Evidence linked</b></div>
+              <div class="lv-row"><span>Sign-off</span><b>3 audit gates</b></div>
+              <div class="lv-bar"><i></i></div>
+            </div>
+            <div class="lv-card lv-float lv-float-a">
+              <span class="mu">Daily cockpit</span>
+              <b>One review queue</b>
+            </div>
+            <div class="lv-card lv-float lv-float-b">
+              <span class="mu">Audit trail</span>
+              <b>Every decision logged</b>
+            </div>
           </div>
-          <div class="glass">
-            <div class="mu">HR + PMO</div>
-            <b style="font-size:22px">Separated</b>
-          </div>
-          <div class="glass">
-            <div class="mu">Reports</div>
-            <b style="font-size:22px">PDF / XLSX</b>
-          </div>
+        </div>
+        <div class="login-trust">
+          <span>Role-based access</span><span>Encrypted secrets</span><span>Offline-ready app</span>
         </div>
       </div>
 
       <div class="lf glass">
         <div class="logo" id="lgl" style="margin-bottom:22px"></div>
         <div id="s1">
-          <h2 style="margin:0 0 4px;font-size:26px">Welcome back</h2>
-          <p class="mu" style="margin:0 0 16px" id="login-sub">Sign in with your Fryday workspace account.</p>
+          <h2 style="margin:0 0 4px;font-size:26px">Sign in to your workspace</h2>
+          <p class="mu" style="margin:0 0 16px" id="login-sub">Use your Fryday work account to continue.</p>
           <div class="ch hidden" id="ch">
             <button type="button" class="btn on" data-r="sa">Super Admin</button>
             <button type="button" class="btn" data-r="pm">PM</button>
@@ -99,6 +113,13 @@
             </div>
             <button type="submit" class="btn pri" id="si" style="width:100%;padding:12px">Sign in</button>
           </form>
+          <div class="login-app-row">
+            <button type="button" class="btn" id="app-download-open">Download or install app</button>
+            <span class="mu">Windows · macOS · Android</span>
+          </div>
+          <p class="login-fineprint">
+            Offline-capable after first sign-in. Operational updates sync automatically when the connection returns.
+          </p>
         </div>
 
         <div id="s2" style="display:none">
@@ -111,7 +132,48 @@
         </div>
       </div>
     </div>
+
+    <div id="app-download" class="app-download" role="dialog" aria-modal="true" aria-labelledby="app-dl-title" hidden>
+      <div class="glass app-download-card">
+        <div class="card-hd">
+          <div>
+            <span class="tag">Fryday app</span>
+            <h3 id="app-dl-title" style="margin:8px 0 0">Install Fryday on your device</h3>
+          </div>
+          <button type="button" class="btn-icon" id="app-download-close" aria-label="Close download dialog">&times;</button>
+        </div>
+        <p class="mu" style="margin-top:0">
+          The installed app keeps the same workspace, role permissions and audit trail. The shell and recent views stay
+          available offline, and queued operational updates sync when you reconnect.
+        </p>
+        <div class="app-download-grid">
+          <div class="app-dl-platform">
+            <strong>Install web app</strong>
+            <span class="mu">Recommended · Windows, macOS, Android</span>
+            <button type="button" class="btn pri" id="pwa-install">Install now</button>
+          </div>
+          <div class="app-dl-platform" data-platform="windows">
+            <strong>Windows</strong>
+            <span class="mu" id="dl-win-label">Checking package…</span>
+            <a class="btn" id="dl-win" href="#" aria-disabled="true">Download .exe</a>
+          </div>
+          <div class="app-dl-platform" data-platform="macos">
+            <strong>macOS</strong>
+            <span class="mu" id="dl-mac-label">Checking package…</span>
+            <a class="btn" id="dl-mac" href="#" aria-disabled="true">Download .dmg</a>
+          </div>
+        </div>
+        <div id="app-download-status" class="mu" role="status" style="font-size:12.5px"></div>
+      </div>
+    </div>
   </section>
+
+  <!-- Connectivity & offline sync status -->
+  <div id="offline-bar" class="offline-bar hidden" role="status" aria-live="polite">
+    <span class="offline-dot" aria-hidden="true"></span>
+    <span id="offline-text">Offline mode</span>
+    <button type="button" class="btn btn-sm" id="offline-sync">Sync now</button>
+  </div>
 
   <!-- Main Workspace Shell -->
   <div class="app hidden" id="app-shell">
@@ -120,7 +182,7 @@
       <header class="top glass">
         <div>
           <h1 id="pt">Dashboard</h1>
-          <div class="mu" id="ps">Messy work, sorted by Friday.</div>
+          <div class="mu" id="ps">Operational overview across attendance, delivery and sign-offs.</div>
         </div>
         <div class="row">
           <select class="mnav" id="mn" aria-label="Navigate page"></select>

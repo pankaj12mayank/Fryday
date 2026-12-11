@@ -18,6 +18,9 @@ class UploadBatchOut(BaseModel):
     error_details: list = Field(default_factory=list)
     uploaded_by: int | None = None
     created_at: datetime
+    is_locked: bool = False
+    lock_reason: str | None = None
+    deletable: bool = True
 
     model_config = {"from_attributes": True}
 

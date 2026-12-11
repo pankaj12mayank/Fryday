@@ -145,6 +145,27 @@ def revoke_mcp_token(db: Session, token_id: int, current_user: User) -> McpToken
     return row
 
 
+def delete_mcp_token(db: Session, token_id: int, current_user: User) -> dict[str, Any]:
+    """Permanently remove a token row. Built-in MCP tools are unaffected."""
+    row = db.get(McpToken, token_id)
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="MCP token not found.")
+    if current_user.role == "project_manager" and row.created_by != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot delete another PM's token.")
+    if current_user.role not in {"super_admin", "project_manager"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized.")
+    snapshot = {
+        "id": row.id,
+        "name": row.name,
+        "token_prefix": row.token_prefix,
+        "user_id": row.user_id,
+        "is_active": row.is_active,
+    }
+    db.delete(row)
+    db.commit()
+    return snapshot
+
+
 def authenticate_mcp_token(db: Session, request: Request) -> tuple[McpToken, User]:
     auth = request.headers.get("authorization") or ""
     if not auth.lower().startswith("bearer "):

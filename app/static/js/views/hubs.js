@@ -74,7 +74,7 @@ export async function renderAdminHubView(container, ctx) {
   if (user.role === "super_admin" || user.role === "project_manager") {
     tabs.push(["users", "Users & Sessions", renderUsersView]);
   }
-  tabs.push(["audit", "Audit Logs", renderAuditLogsView]);
+  tabs.push(["audit", "Activity & Logs", renderAuditLogsView]);
   if (user.role === "super_admin") {
     tabs.push(["backups", "Backup & Restore", renderBackupsView]);
   }
