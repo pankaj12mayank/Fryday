@@ -76,8 +76,24 @@ npm run dist:win
 
 In CI, add `CSC_LINK` and `CSC_KEY_PASSWORD` as repository secrets. Without a certificate the build is still produced but unsigned, and Windows SmartScreen may warn on first launch. The app icon comes from `native/desktop/assets/icon.ico`, generated from the Fryday logo.
 
+### SignPath (free for open source)
+
+The release workflow can also sign through [SignPath](https://signpath.io) after a `v*` tag push. This repo is MIT, so the [SignPath Foundation](https://signpath.org) can provide signing for free once the project is approved (apply on their site first).
+
+Configure in GitHub → Settings → Secrets and variables → Actions:
+
+| Kind | Name | Purpose |
+|---|---|---|
+| Variable | `SIGNPATH_ORGANIZATION_ID` | Your SignPath organization ID |
+| Variable | `SIGNPATH_PROJECT_SLUG` | SignPath project for Fryday |
+| Variable | `SIGNPATH_SIGNING_POLICY_SLUG` | Release signing policy |
+| Variable | `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` | Artifact config targeting `Fryday-Setup-Windows.exe` |
+| Secret | `SIGNPATH_API_TOKEN` | SignPath REST API token |
+
+When `SIGNPATH_ORGANIZATION_ID` is set, the signed installer replaces the unsigned one in the GitHub release. Use either SignPath or `CSC_LINK`, not both for the same build.
+
 ## CI
 
-`.github/workflows/native-build.yml` builds the Windows desktop package and publishes it to the GitHub release for tags like `v1.1.0`. Set a repository secret `FRYDAY_URL` before running the workflow; add `CSC_LINK` / `CSC_KEY_PASSWORD` to sign it.
+`.github/workflows/native-build.yml` builds the Windows desktop package and publishes it to the GitHub release for tags like `v1.4.0`. Set a repository secret `FRYDAY_URL` before running the workflow; add `CSC_LINK` / `CSC_KEY_PASSWORD` or the SignPath settings to sign it.
 
 The download dialog checks `/api/app/downloads`; unpublished platforms show as unavailable instead of linking to a missing file.

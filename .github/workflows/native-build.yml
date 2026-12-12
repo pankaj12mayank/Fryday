@@ -27,10 +27,46 @@ jobs:
       - name: Package desktop app
         env:
           FRYDAY_URL: ${{ secrets.FRYDAY_URL || 'https://fryday.example.com' }}
+          # Optional traditional certificate signing; leave empty when SignPath
+          # signs the installer below.
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: npm run dist:win
-      - name: Upload desktop artifacts
+
+      - name: Upload unsigned installer
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: fryday-windows-unsigned
+          path: native/desktop/release/*.exe
+          if-no-files-found: error
+
+      # Optional SignPath signing (free for open-source through the SignPath
+      # Foundation). Configure the repository variables and secret documented
+      # in native/README.md. Without them the unsigned installer is published.
+      - name: Sign installer with SignPath
+        id: signpath
+        if: ${{ startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          output-artifact-directory: signed
+
+      - name: Upload signed installer
+        if: ${{ steps.signpath.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fryday-windows
+          path: signed/**/*.exe
+          if-no-files-found: error
+
+      - name: Upload unsigned installer (fallback)
+        if: ${{ steps.signpath.outcome == 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: fryday-windows
