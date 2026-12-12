@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 - 2026-12-12
+
+### Employee self-service polish
+
+- Reports & Exports: cleaner filter/action layout, the report type is a label when there is only one, and self-service accounts no longer see employee or department pickers.
+- Individual monthly report preview restructured into readable Measured Data / Reviewer Observations rows.
+- Employee Profile: no employee switcher for self-service accounts.
+- App download dialog shows the desktop package version next to its size.
+
 ## 1.6.0 - 2026-12-12
 
 Hardening release from the full QA audit (`docs/QA_AUDIT_2026-12-12.md`).

@@ -637,7 +637,10 @@ function initAppDownload() {
             link.setAttribute("aria-disabled", "false");
             link.setAttribute("download", "");
           }
-          if (label) label.textContent = `Native package · ${(info.size_bytes / (1024 * 1024)).toFixed(1)} MB`;
+          if (label) {
+            const version = info.version ? ` · v${info.version}` : "";
+            label.textContent = `${info.label || "Windows"}${version} · ${(info.size_bytes / (1024 * 1024)).toFixed(1)} MB`;
+          }
         } else if (label) {
           label.textContent = "Not published on this server yet";
         }

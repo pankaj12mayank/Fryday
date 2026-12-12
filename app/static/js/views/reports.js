@@ -67,6 +67,8 @@ export async function renderReportsView(container, { user }) {
     ]);
     departments = deptRes.status === "fulfilled" ? deptRes.value : [];
     employees = empRes.status === "fulfilled" ? empRes.value : [];
+    // Self-service users only have their own profile; never show a picker.
+    if (allowEMP && employees.length) employeeId = String(employees[0].id);
     await loadPreview();
   }
 
@@ -124,29 +126,35 @@ export async function renderReportsView(container, { user }) {
 
     return `
       <div class="ev-box mb">
-        <strong>${esc(emp.full_name)} (${esc(emp.employee_code)})</strong> &bull; ${esc(emp.department)} &bull; ${esc(emp.designation)} &bull; Month: <strong>${esc(dossier.reporting_month)}</strong>
+        <div class="row" style="justify-content:space-between;gap:10px;">
+          <div>
+            <strong>${esc(emp.full_name)}</strong> <span class="mu">(${esc(emp.employee_code)})</span>
+            <div class="mu" style="font-size:12.5px">${esc(emp.department)} · ${esc(emp.designation)}</div>
+          </div>
+          <span class="tag">${esc(dossier.reporting_month)}</span>
+        </div>
       </div>
 
       <div class="grid-2">
         <div class="ev-box">
-          <h4 style="margin:0 0 8px;">Measured Data (Objective System Evidence)</h4>
-          <div><strong>Attendance:</strong> Working ${att.working_days}d | Present ${att.present_days}d | WFH ${att.wfh_days}d | Late ${att.late_days}d (${att.total_late_minutes}m) | Absent ${att.absent_days}d</div>
-          <div><strong>Leaves:</strong> ${md.leave_summary.leave_days} day(s) (${md.leave_summary.records.length} record(s))</div>
-          <div><strong>Scrum Record:</strong> ${md.scrum_submission_record.total_entries} entries (${md.scrum_submission_record.compliance_pct}%)</div>
-          <div><strong>EOD Record:</strong> ${md.eod_submission_record.total_submissions} submissions (${md.eod_submission_record.compliance_pct}%, ${md.eod_submission_record.total_hours_logged}h)</div>
-          <div><strong>Tasks:</strong> ${md.task_completion_summary.completed_count}/${md.task_completion_summary.assigned_count} completed (${md.task_completion_summary.on_time_pct}% on-time) | Delayed: ${md.delayed_tasks.length}</div>
-          <div><strong>Quality / Rework:</strong> ${md.quality_and_rework_observations.rework_count} rework | Blockers: ${md.blocker_management.resolved_blockers}/${md.blocker_management.total_blockers} resolved</div>
+          <h4 style="margin:0 0 6px;">Measured Data</h4>
+          <div class="rp-kv"><span>Attendance</span><b>${att.present_days}d present · ${att.late_days}d late (${att.total_late_minutes}m) · ${att.absent_days}d absent</b></div>
+          <div class="rp-kv"><span>Leaves</span><b>${md.leave_summary.leave_days} day(s) · ${md.leave_summary.records.length} record(s)</b></div>
+          <div class="rp-kv"><span>Scrum</span><b>${md.scrum_submission_record.total_entries} entries · ${md.scrum_submission_record.compliance_pct}%</b></div>
+          <div class="rp-kv"><span>EOD</span><b>${md.eod_submission_record.total_submissions} submissions · ${md.eod_submission_record.compliance_pct}% · ${md.eod_submission_record.total_hours_logged}h</b></div>
+          <div class="rp-kv"><span>Tasks</span><b>${md.task_completion_summary.completed_count}/${md.task_completion_summary.assigned_count} done · ${md.task_completion_summary.on_time_pct}% on time</b></div>
+          <div class="rp-kv"><span>Quality</span><b>${md.quality_and_rework_observations.rework_count} rework · blockers ${md.blocker_management.resolved_blockers}/${md.blocker_management.total_blockers}</b></div>
         </div>
 
         <div class="ev-box pm-b">
-          <h4 style="margin:0 0 8px;">Reviewer Observations &amp; Final Approved Rating</h4>
-          <div><strong>HR Score:</strong> ${scoreBadge(ro.hr_performance.final_score)} (${statusBadge(ro.hr_performance.approval_status)}) &bull; Reviewer: ${esc(ro.hr_performance.reviewer)}</div>
-          <div><span class="mu" style="font-size:12px">HR Remarks: ${esc(ro.hr_performance.remarks)}</span></div>
-          <div style="margin-top:6px;"><strong>PMO Score:</strong> ${scoreBadge(ro.pmo_performance.final_score)} (${statusBadge(ro.pmo_performance.approval_status)}) &bull; Reviewer: ${esc(ro.pmo_performance.reviewer)}</div>
-          <div><span class="mu" style="font-size:12px">PMO Remarks: ${esc(ro.pmo_performance.remarks)}</span></div>
-          <div style="margin-top:8px;"><strong>Final Rating:</strong> <strong>${fin.overall_score}</strong> &bull; ${statusBadge(fin.performance_band)} ${statusBadge(fin.approval_status)}</div>
-          <div style="margin-top:6px;"><strong>Strengths:</strong> <span style="font-size:12.5px">${esc(ro.strengths.join("; ") || "-")}</span></div>
-          <div><strong>Improvement Areas:</strong> <span style="font-size:12.5px">${esc(ro.improvement_areas.join("; ") || "-")}</span></div>
+          <h4 style="margin:0 0 6px;">Reviewer Observations</h4>
+          <div class="rp-kv"><span>HR score</span><b>${scoreBadge(ro.hr_performance.final_score)} ${statusBadge(ro.hr_performance.approval_status)}</b></div>
+          <div class="mu" style="font-size:12px;margin-bottom:4px;">${esc(ro.hr_performance.remarks || "No HR remarks.")}</div>
+          <div class="rp-kv"><span>PMO score</span><b>${scoreBadge(ro.pmo_performance.final_score)} ${statusBadge(ro.pmo_performance.approval_status)}</b></div>
+          <div class="mu" style="font-size:12px;margin-bottom:4px;">${esc(ro.pmo_performance.remarks || "No PMO remarks.")}</div>
+          <div class="rp-kv"><span>Final rating</span><b>${fin.overall_score} · ${statusBadge(fin.performance_band)} ${statusBadge(fin.approval_status)}</b></div>
+          <div class="rp-kv"><span>Strengths</span><b style="font-weight:500;text-align:right;">${esc(ro.strengths.join("; ") || "-")}</b></div>
+          <div class="rp-kv"><span>Improve</span><b style="font-weight:500;text-align:right;">${esc(ro.improvement_areas.join("; ") || "-")}</b></div>
         </div>
       </div>
     `;
@@ -155,6 +163,7 @@ export async function renderReportsView(container, { user }) {
   function render() {
     const isDossier = reportType === "employee_dossier";
     const isMgmtPdf = reportType === "management_summary";
+    const isEmployee = user.role === "employee";
     const allowedOptions = getAllowedReportOptions();
 
     const allRows = preview?.rows || [];
@@ -165,17 +174,25 @@ export async function renderReportsView(container, { user }) {
     container.innerHTML = `
       <div class="glass card-pad mb">
         <div class="card-hd">
-          <h3>Performance Reports &amp; Multi-Format Export</h3>
-          <span class="tag ne">Fryday Branded Exports</span>
+          <div>
+            <h3 style="margin:0">${isEmployee ? "My Reports &amp; Exports" : "Performance Reports &amp; Multi-Format Export"}</h3>
+            <div class="mu" style="font-size:12px">Preview on screen, then download the same data as PDF, Excel or CSV.</div>
+          </div>
+          <span class="tag ne">Fryday branded exports</span>
         </div>
-        <div class="form-row">
+
+        <div class="rp-filters">
           <div class="form-group">
-            <label>Report Type</label>
-            <select id="rp-type">
-              ${allowedOptions
-                .map((o) => `<option value="${esc(o.value)}" ${reportType === o.value ? "selected" : ""}>${esc(o.label)}</option>`)
-                .join("")}
-            </select>
+            <label>Report</label>
+            ${
+              allowedOptions.length > 1
+                ? `<select id="rp-type">
+                    ${allowedOptions
+                      .map((o) => `<option value="${esc(o.value)}" ${reportType === o.value ? "selected" : ""}>${esc(o.label)}</option>`)
+                      .join("")}
+                  </select>`
+                : `<div class="rp-static" id="rp-type-static">${esc(allowedOptions[0]?.label || "No report available")}</div>`
+            }
           </div>
           ${
             reportType === "daily"
@@ -185,7 +202,7 @@ export async function renderReportsView(container, { user }) {
               : ""
           }
           ${
-            !isDossier
+            !isEmployee && !isDossier && departments.length
               ? `<div class="form-group">
                   <label>Department</label>
                   <select id="rp-dept">
@@ -195,19 +212,25 @@ export async function renderReportsView(container, { user }) {
                 </div>`
               : ""
           }
-          <div class="form-group">
-            <label>Employee</label>
-            <select id="rp-emp">
-              ${isDossier ? "" : `<option value="">All Employees</option>`}
-              ${employees.map((e) => `<option value="${e.id}" ${String(e.id) === String(employeeId) ? "selected" : ""}>${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
-            </select>
-          </div>
+          ${
+            !isEmployee && !isDossier
+              ? `<div class="form-group">
+                  <label>Employee</label>
+                  <select id="rp-emp">
+                    <option value="">All Employees</option>
+                    ${employees.map((e) => `<option value="${e.id}" ${String(e.id) === String(employeeId) ? "selected" : ""}>${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
+                  </select>
+                </div>`
+              : ""
+          }
         </div>
-        <div class="row" style="margin-top:14px;">
-          <button type="button" class="btn pri" id="rp-preview-btn" ${isLoading ? "disabled" : ""}>Preview Report</button>
-          ${!isMgmtPdf ? `<button type="button" class="btn" id="rp-xlsx-btn" ${isLoading ? "disabled" : ""}>Export Excel (.xlsx)</button>` : ""}
-          ${!isDossier && !isMgmtPdf ? `<button type="button" class="btn" id="rp-csv-btn" ${isLoading ? "disabled" : ""}>Export CSV (.csv)</button>` : ""}
-          <button type="button" class="btn" id="rp-pdf-btn" ${isLoading ? "disabled" : ""}>Export PDF (.pdf)</button>
+
+        <div class="rp-actions">
+          <button type="button" class="btn pri" id="rp-preview-btn" ${isLoading ? "disabled" : ""}>Preview</button>
+          <span class="mu" style="font-size:12px">Download:</span>
+          ${!isMgmtPdf ? `<button type="button" class="btn btn-sm" id="rp-xlsx-btn" ${isLoading ? "disabled" : ""}>Excel</button>` : ""}
+          ${!isDossier && !isMgmtPdf ? `<button type="button" class="btn btn-sm" id="rp-csv-btn" ${isLoading ? "disabled" : ""}>CSV</button>` : ""}
+          <button type="button" class="btn btn-sm" id="rp-pdf-btn" ${isLoading ? "disabled" : ""}>PDF</button>
         </div>
       </div>
 
@@ -246,7 +269,7 @@ export async function renderReportsView(container, { user }) {
       );
     }
 
-    document.getElementById("rp-type").addEventListener("change", (e) => {
+    document.getElementById("rp-type")?.addEventListener("change", (e) => {
       reportType = e.target.value;
       if (reportType === "employee_dossier" && !employeeId && employees.length) {
         employeeId = String(employees[0].id);

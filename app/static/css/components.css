@@ -1899,6 +1899,52 @@ tbody tr:hover {
   color: var(--tx);
 }
 
+/* ===== Reports & Exports layout ===== */
+.rp-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.rp-static {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--bd);
+  background: var(--gl);
+  font-size: 13.5px;
+  min-height: 41px;
+  display: flex;
+  align-items: center;
+}
+.rp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bd);
+}
+.rp-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px dashed var(--bd);
+  font-size: 13px;
+}
+.rp-kv:first-of-type {
+  border-top: 0;
+}
+.rp-kv > span {
+  color: var(--mu);
+  flex: none;
+}
+.rp-kv > b {
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* ===== Command palette (Ctrl+K) ===== */
 .cmdk {
   display: flex;

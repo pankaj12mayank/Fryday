@@ -18,7 +18,9 @@ import {
   toast,
 } from "../core.js";
 
-export async function renderEmployeeDashboard(container, { params }) {
+export async function renderEmployeeDashboard(container, { params, user }) {
+  // Self-service employees only ever have their own profile: no employee picker.
+  const isSelfService = user?.role === "employee";
   let periodMonth = currentMonthIso();
   let employees = [];
   let selectedEmpId = params?.employeeId || null;
@@ -58,10 +60,14 @@ export async function renderEmployeeDashboard(container, { params }) {
 
     container.innerHTML = `
       <div class="glass fl mb">
-        <label class="mu" for="ed-emp">Employee</label>
-        <select id="ed-emp">
-          ${employees.map((e) => `<option value="${e.id}" ${e.id === emp.id ? "selected" : ""}>${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
-        </select>
+        ${
+          isSelfService
+            ? ""
+            : `<label class="mu" for="ed-emp">Employee</label>
+               <select id="ed-emp">
+                 ${employees.map((e) => `<option value="${e.id}" ${e.id === emp.id ? "selected" : ""}>${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
+               </select>`
+        }
         <label class="mu" for="ed-month">Month</label>
         <input id="ed-month" type="month" value="${esc(periodMonth)}" />
         <button type="button" class="btn btn-sm" id="ed-refresh">Refresh</button>

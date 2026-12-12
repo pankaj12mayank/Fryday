@@ -389,7 +389,7 @@ Fryday is installable from the login page via **Download or install app**. The b
 | Windows 10/11 | `Fryday-Setup-Windows.exe` | `native/desktop` (Electron) |
 | Android / iOS | Browser install (PWA) | No package needed |
 
-Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md). The current desktop package is **version 1.6.0**, built with the Fryday app icon; code signing is enabled when `CSC_LINK` / `CSC_KEY_PASSWORD` are provided.
+Set `FRYDAY_URL` to the deployment URL before building. The login dialog checks `/api/app/downloads`; a platform only shows as available when its package is published under `app/static/downloads/`. Build and CI instructions live in [`native/README.md`](native/README.md). The current desktop package is **version 1.7.0**, built with the Fryday app icon; code signing is enabled when `CSC_LINK` / `CSC_KEY_PASSWORD` are provided.
 
 **Offline behavior**
 - The service worker caches the app shell and recent API reads (per signed-in token) so installed sessions can reopen without a connection.
