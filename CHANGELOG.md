@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 - 2026-12-12
+
+### Workspace onboarding
+
+- First-run admin registration wizard: an empty workspace creates its Super Admin from the login page; a default admin is no longer created silently.
+- Team invitations with a one-time temporary password; invited accounts must set their own password on first sign-in.
+- Forced password change after an admin password reset; pending accounts are flagged in Users & Sessions.
+
+### Desktop app (Windows)
+
+- Workspace auto-discovery and offline-first launch from the service-worker cache.
+- Setup screen with automatic retry, LAN workspace address and QR code for team members.
+- Connection state in the window title, Sync now / Copy workspace address menu actions, and update prompts when the server publishes a newer installer.
+
+### Offline
+
+- Kudos joins the offline mutation queue; cached sessions survive an unreachable server instead of being signed out.
+
 ## 1.1.0 - 2026-12-11
 
 ### Product

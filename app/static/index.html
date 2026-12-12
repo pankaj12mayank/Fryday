@@ -157,6 +157,39 @@
 
       <div class="lf glass">
         <div class="logo" id="lgl" style="margin-bottom:22px"></div>
+
+        <div id="s0" style="display:none">
+          <h2 style="margin:0 0 4px;font-size:26px">Create your admin account</h2>
+          <p class="mu" style="margin:0 0 16px">
+            This workspace has no accounts yet. The first account becomes the Super Admin and can
+            invite HR, PMO and Employee members afterwards.
+          </p>
+          <form id="setup-form" novalidate>
+            <div class="fd" id="f0a">
+              <label for="su-name">Full name</label>
+              <input id="su-name" type="text" autocomplete="name" placeholder="Your name" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f0b">
+              <label for="su-em">Work email</label>
+              <input id="su-em" type="email" autocomplete="username" placeholder="admin@company.com" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f0c">
+              <label for="su-pw">Password</label>
+              <input id="su-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f0d">
+              <label for="su-pw2">Confirm password</label>
+              <input id="su-pw2" type="password" autocomplete="new-password" placeholder="Repeat the password" required />
+              <div class="em"></div>
+            </div>
+            <div id="setup-error" class="alert alert-er hidden mb"></div>
+            <button type="submit" class="btn pri" style="width:100%;padding:12px">Create admin &amp; continue</button>
+          </form>
+        </div>
+
         <div id="s1">
           <h2 style="margin:0 0 4px;font-size:26px">Sign in to your workspace</h2>
           <p class="mu" style="margin:0 0 16px" id="login-sub">Use your Fryday work account to continue.</p>
@@ -227,6 +260,27 @@
             <button type="button" class="btn" id="reset-cancel" style="width:100%;margin-top:8px">← Back to sign in</button>
           </form>
         </div>
+        <div id="s4" style="display:none">
+          <h2 style="margin:0 0 4px;font-size:26px">Set your own password</h2>
+          <p class="mu" style="margin:0 0 14px">
+            Your account was created with a temporary password. Choose a new password to continue.
+          </p>
+          <form id="force-pw-form" novalidate>
+            <div class="fd" id="f4a">
+              <label for="npw">New password</label>
+              <input id="npw" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f4b">
+              <label for="npw2">Confirm password</label>
+              <input id="npw2" type="password" autocomplete="new-password" placeholder="Repeat the new password" required />
+              <div class="em"></div>
+            </div>
+            <div id="force-pw-error" class="alert alert-er hidden mb"></div>
+            <button type="submit" class="btn pri" style="width:100%;padding:12px">Save password &amp; continue</button>
+          </form>
+        </div>
+
         <p class="login-credit">© 2026 Fryday · Powered by SSP</p>
       </div>
     </div>

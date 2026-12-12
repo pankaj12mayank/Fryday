@@ -65,3 +65,69 @@ def test_user_crud_and_change_password(test_env):
     upd = client.patch(f"/api/users/{hr_id}", headers=admin_h, json={"full_name": "HR Director"})
     assert upd.status_code == 200
     assert upd.json()["full_name"] == "HR Director"
+
+
+def test_first_run_setup_wizard(test_env):
+    """An empty workspace registers its first admin through the setup endpoint."""
+    from app.models.user import User
+
+    client, SessionLocal = test_env
+    with SessionLocal() as db:
+        db.query(User).delete()
+        db.commit()
+
+    assert client.get("/api/setup/status").json()["needs_setup"] is True
+
+    created = client.post(
+        "/api/setup/admin",
+        json={"full_name": "Workspace Owner", "email": "owner@company.com", "password": "Owner12345!"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["user"]["role"] == "super_admin"
+    assert created.json()["access_token"]
+
+    assert client.get("/api/setup/status").json()["needs_setup"] is False
+    again = client.post(
+        "/api/setup/admin",
+        json={"full_name": "Intruder", "email": "intruder@company.com", "password": "Intruder12345!"},
+    )
+    assert again.status_code == 409
+
+    login_headers(client, "owner@company.com", "Owner12345!")
+
+
+def test_invite_and_forced_password_change(test_env):
+    client, _ = test_env
+    admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
+
+    invited = client.post(
+        "/api/users/invite",
+        headers=admin_h,
+        json={"email": "invitee@company.com", "full_name": "Invited HR", "role": "hr"},
+    )
+    assert invited.status_code == 201, invited.text
+    data = invited.json()
+    assert data["user"]["must_change_password"] is True
+    temporary_password = data["temporary_password"]
+
+    invitee_h = login_headers(client, "invitee@company.com", temporary_password)
+    me = client.get("/api/auth/me", headers=invitee_h)
+    assert me.json()["must_change_password"] is True
+
+    changed = client.post(
+        "/api/auth/set-password",
+        headers=invitee_h,
+        json={"new_password": "MyOwnPass123!"},
+    )
+    assert changed.status_code == 200, changed.text
+    assert client.get("/api/auth/me", headers=invitee_h).json()["must_change_password"] is False
+
+    # No second forced change once the password is set.
+    rejected = client.post(
+        "/api/auth/set-password",
+        headers=invitee_h,
+        json={"new_password": "AnotherPass123!"},
+    )
+    assert rejected.status_code == 400
+
+    login_headers(client, "invitee@company.com", "MyOwnPass123!")

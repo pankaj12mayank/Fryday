@@ -38,11 +38,49 @@ class UserBrief(BaseModel):
     full_name: str
     role: RoleType
     is_active: bool
+    must_change_password: bool = False
     employee_id: int | None = None
     last_login_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class SetupAdminRequest(BaseModel):
+    """First-run registration: the first account of an empty workspace."""
+
+    full_name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class NewPasswordRequest(BaseModel):
+    """Forced password change after signing in with a temporary password."""
+
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return _check_password_policy(v)
+
+
+class InviteUserRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=200)
+    role: RoleType = "employee"
+    employee_id: int | None = None
+
+
+class InviteUserResponse(BaseModel):
+    user: UserBrief
+    temporary_password: str
+    message: str
 
 
 class TokenResponse(BaseModel):

@@ -18,7 +18,26 @@ The desktop and mobile builds must point at the deployment that serves Fryday.
 $env:FRYDAY_URL = "https://fryday.company.com"
 ```
 
-The URL is baked into the desktop `config.json` at build time. Desktop users can also change the URL from the built-in reconnect screen if the server moves.
+The URL is baked into the desktop `config.json` at build time. On launch the desktop app:
+
+1. uses the workspace URL saved by the user, if any;
+2. probes the baked URL and, when it is local or unset, the usual local addresses
+   (`http://localhost:8080`, `http://127.0.0.1:8080`, then ports `8000`);
+3. opens the first healthy workspace directly, so users normally never see a server field.
+
+If no workspace answers, the app shows a setup screen with **Search again** and an optional
+**Connect to a team workspace** field. Once connected, **Workspace → Change workspace…** reopens it.
+Everyone on a team connects to the same workspace address so accounts, data and audit history stay in sync.
+
+On later launches the desktop app opens the last workspace directly, even when the server is
+unreachable: the Fryday service worker serves the cached app shell, cached reads stay available and
+queued operational updates sync when the connection returns. The setup screen retries the search
+automatically, so a server that starts a moment later is picked up without restarting the app.
+
+When a workspace runs on this computer, the setup screen also shows the LAN address and a QR code
+that team members can use to join from their own devices. The window title shows the connection
+state, **Workspace → Sync now** flushes queued changes, and the app offers an update when the
+server publishes a newer Windows installer.
 
 ## Build locally
 

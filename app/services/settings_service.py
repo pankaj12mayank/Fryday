@@ -668,14 +668,22 @@ def ensure_defaults(db: Session) -> None:
             db.add(PmoPerformanceCriterion(**item))
 
     user_count = db.query(User).count()
-    if user_count == 0:
-        cfg = get_settings()
+    cfg = get_settings()
+    # An empty workspace normally starts through the in-app setup wizard
+    # ("Create your admin account"). A bootstrap admin is only created when the
+    # operator explicitly configured INITIAL_ADMIN_* (e.g. automated deploys or
+    # tests) so a default password never ships silently.
+    initial_admin_configured = bool(
+        getattr(cfg, "model_fields_set", set()) & {"INITIAL_ADMIN_EMAIL", "INITIAL_ADMIN_PASSWORD"}
+    )
+    if user_count == 0 and initial_admin_configured:
         admin = User(
             email=cfg.INITIAL_ADMIN_EMAIL.lower(),
             full_name=cfg.INITIAL_ADMIN_NAME,
             password_hash=hash_password(cfg.INITIAL_ADMIN_PASSWORD),
             role="super_admin",
             is_active=True,
+            must_change_password=cfg.INITIAL_ADMIN_PASSWORD == "Admin@12345!",
         )
         db.add(admin)
 

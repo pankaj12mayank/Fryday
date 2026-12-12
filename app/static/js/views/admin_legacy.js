@@ -143,6 +143,86 @@ export async function renderUsersView(container, { user }) {
     });
   }
 
+  function openInviteModal() {
+    openModal(
+      "Invite Team Member",
+      `<form id="invite-form" class="form-stack">
+        <p class="mu" style="margin:0;font-size:13px">
+          A one-time temporary password is generated. Share it privately &mdash; the member sets
+          their own password on first sign-in.
+        </p>
+        <div class="form-row">
+          <div class="form-group"><label>Full Name *</label><input name="full_name" required minlength="2" placeholder="Team member name" /></div>
+          <div class="form-group"><label>Work Email *</label><input name="email" type="email" required placeholder="member@company.com" /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Role *</label>
+            <select name="role">
+              <option value="employee">Employee</option>
+              <option value="hr">HR</option>
+              <option value="project_manager">PMO / Project Manager</option>
+              ${isSuperAdmin(user) ? '<option value="super_admin">Super Admin</option>' : ""}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Link to Employee Profile</label>
+            <select name="employee_id">
+              <option value="0">Unlinked</option>
+              ${employees.map((e) => `<option value="${e.id}">${esc(e.employee_code)} - ${esc(e.full_name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn pri">Create invitation</button>
+      </form>`
+    );
+
+    document.getElementById("invite-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const empId = Number(fd.get("employee_id"));
+      try {
+        const res = await withLoader(() =>
+          apiFetch("/api/users/invite", {
+            method: "POST",
+            body: {
+              email: fd.get("email").trim(),
+              full_name: fd.get("full_name").trim(),
+              role: fd.get("role"),
+              employee_id: empId > 0 ? empId : null,
+            },
+          })
+        );
+        closeModal();
+        openModal(
+          "Invitation created",
+          `<div class="form-stack">
+            <p class="mu" style="margin:0;font-size:13px">
+              Account for <strong>${esc(res.user.email)}</strong> (${esc(res.user.role)}) is ready.
+              Share this temporary password privately; it is shown only once.
+            </p>
+            <div class="form-group">
+              <label>Temporary password</label>
+              <input id="invite-temp-pw" readonly value="${esc(res.temporary_password)}" />
+            </div>
+            <button type="button" class="btn pri" id="invite-copy">Copy password</button>
+          </div>`
+        );
+        document.getElementById("invite-copy").onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(res.temporary_password);
+            toast("Temporary password copied.", "ok");
+          } catch {
+            toast("Copy failed. Select the password and copy it manually.", "er");
+          }
+        };
+        load();
+      } catch (err) {
+        toast(err.message, "er");
+      }
+    });
+  }
+
   function render() {
     const userSlice = users;
 
@@ -157,7 +237,8 @@ export async function renderUsersView(container, { user }) {
           <div class="mu" style="font-size:12px;">Roles: Super Admin (single), PMO/Project Manager, HR, Employee. PMs cannot manage Super Admin.</div>
         </div>
         <div class="row">
-          ${canManageUsers ? `<button type="button" class="btn pri btn-sm" id="usr-add">+ Add User</button>` : ""}
+          ${canManageUsers ? `<button type="button" class="btn pri btn-sm" id="usr-add">+ Add User</button>
+          <button type="button" class="btn btn-sm" id="usr-invite">Invite Member</button>` : ""}
         </div>
       </div>
 
@@ -179,6 +260,7 @@ export async function renderUsersView(container, { user }) {
                     <td>${u.employee_id ? `#${u.employee_id}` : "-"}</td>
                     <td>
                       <span class="tag ${u.is_active ? "ok" : "er"} usr-status" data-uid="${u.id}" style="cursor:pointer" title="${u.is_active ? "Click to deactivate this account" : "Click to activate this account"}">${esc(u.is_active ? "Active" : "Inactive")}</span>
+                      ${u.must_change_password ? `<span class="tag" title="Signed in with a temporary password">Password pending</span>` : ""}
                     </td>
                     <td><span class="mu" style="font-size:12px">${u.last_login_at ? esc(u.last_login_at.slice(0, 19).replace("T", " ")) : "Never"}</span></td>
                     <td>
@@ -258,6 +340,7 @@ export async function renderUsersView(container, { user }) {
     }
 
     document.getElementById("usr-add")?.addEventListener("click", () => openUserModal());
+    document.getElementById("usr-invite")?.addEventListener("click", openInviteModal);
     container.querySelectorAll(".usr-edit").forEach((btn) => {
       btn.addEventListener("click", () => {
         const u = users.find((x) => x.id === Number(btn.dataset.id));

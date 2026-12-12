@@ -26,7 +26,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 configure_logging()
 logger = logging.getLogger("teampulse.http")
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-_CSRF_EXEMPT_PATHS = {"/api/auth/login", "/api/auth/2fa/login", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/health"}
+_CSRF_EXEMPT_PATHS = {"/api/auth/login", "/api/auth/2fa/login", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/setup/admin", "/api/health"}
 
 
 @asynccontextmanager
@@ -179,7 +179,12 @@ def create_app() -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     def serve_spa():
-        return FileResponse(STATIC_DIR / "index.html")
+        # Never let Chromium/Electron cache the SPA entry point: a desktop shell
+        # must pick up a redeployed login/setup screen on the next launch.
+        return FileResponse(
+            STATIC_DIR / "index.html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     @app.get("/sw.js", include_in_schema=False)
     def service_worker():
@@ -247,6 +252,7 @@ def create_app() -> FastAPI:
                 "available": path.is_file(),
                 "url": f"/static/downloads/{filename}",
                 "size_bytes": path.stat().st_size if path.is_file() else None,
+                "version": settings.DESKTOP_APP_VERSION,
             }
         return {
             "pwa": {

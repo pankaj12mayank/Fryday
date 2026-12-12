@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const url = (process.env.FRYDAY_URL || "http://localhost:8000").trim().replace(/\/+$/, "");
+const url = (process.env.FRYDAY_URL || "http://localhost:8080").trim().replace(/\/+$/, "");
 if (!/^https?:\/\/[^\s]+$/i.test(url)) {
   console.error("FRYDAY_URL must be a valid http(s) URL.");
   process.exit(1);

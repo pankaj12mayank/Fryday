@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     INITIAL_ADMIN_NAME: str = "System Administrator"
     INITIAL_ADMIN_PASSWORD: str = "Admin@12345!"
 
+    # Latest published Windows desktop build (bump together with native/desktop).
+    DESKTOP_APP_VERSION: str = "1.4.0"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

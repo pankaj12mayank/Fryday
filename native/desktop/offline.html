@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Fryday · Connection required</title>
+  <title>Fryday · Connect your workspace</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -14,57 +14,181 @@
                   radial-gradient(600px 500px at 100% 100%, rgba(20,184,166,.18), transparent), #0f1115;
     }
     .card {
-      width: min(560px, 100%); padding: 28px; border-radius: 20px;
+      width: min(600px, 100%); padding: 30px; border-radius: 20px;
       border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05);
       box-shadow: 0 30px 80px rgba(0,0,0,.45); backdrop-filter: blur(18px);
     }
     .badge { display: inline-block; padding: 5px 10px; border-radius: 999px; font-size: 11px;
       letter-spacing: .08em; text-transform: uppercase; background: rgba(255,107,53,.16); color: #ffb38f; }
-    h1 { margin: 14px 0 8px; font-size: 27px; letter-spacing: -.03em; }
-    p { color: #a7b0bf; line-height: 1.6; margin: 0 0 16px; font-size: 14px; }
+    h1 { margin: 14px 0 8px; font-size: 28px; letter-spacing: -.03em; }
+    p { color: #a7b0bf; line-height: 1.6; margin: 0 0 14px; font-size: 14px; }
+    .status {
+      display: flex; align-items: center; gap: 12px; margin: 18px 0;
+      padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.1);
+      background: rgba(255,255,255,.04); font-size: 14px; min-height: 54px;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #f0b429; flex: none; }
+    .dot.ok { background: #2ee6a8; box-shadow: 0 0 0 4px rgba(46,230,168,.16); }
+    .dot.bad { background: #ff7a59; box-shadow: 0 0 0 4px rgba(255,122,89,.16); }
+    .status b { color: #fff; font-weight: 600; }
+    .status .url { color: #9fd8ff; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button { padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.06); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: rgba(255,255,255,.1); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { border: 0; background: linear-gradient(135deg, #ff6b35, #ffb020); color: #17120c; }
+    button.primary:hover { filter: brightness(1.06); }
+    button.link { border: 0; background: none; color: #8b95a7; font-weight: 500; padding: 10px 4px; }
+    details { margin-top: 22px; border-top: 1px solid rgba(255,255,255,.09); padding-top: 16px; }
+    summary { cursor: pointer; color: #c7cfdb; font-size: 13.5px; font-weight: 600; }
     label { display: block; font-size: 12px; font-weight: 600; color: #a7b0bf; margin: 14px 0 6px; }
     input { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
       background: rgba(255,255,255,.06); color: #fff; font: inherit; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
-    button { padding: 10px 15px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
-      background: rgba(255,255,255,.06); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
-    button.primary { border: 0; background: linear-gradient(135deg, #ff6b35, #ffb020); color: #17120c; }
+    input:focus { outline: 2px solid rgba(255,107,53,.45); outline-offset: 1px; }
     #msg { min-height: 20px; margin-top: 12px; font-size: 12.5px; color: #ffb4a4; }
-    .hint { margin-top: 18px; font-size: 12px; color: #7f8a9c; }
+    #msg.ok { color: #7ee8c4; }
+    .qr svg { width: 132px; height: 132px; background: #fff; padding: 8px; border-radius: 10px; display: block; }
+    .hint { margin-top: 16px; font-size: 12px; color: #7f8a9c; line-height: 1.55; }
+    .tried { margin-top: 8px; font-size: 11.5px; color: #667085; font-family: ui-monospace, Consolas, monospace;
+      word-break: break-all; }
   </style>
 </head>
 <body>
   <main class="card">
     <span class="badge">Fryday desktop</span>
-    <h1>Reconnect to your workspace</h1>
+    <h1>Connect to your workspace</h1>
     <p>
-      The desktop shell could not reach your Fryday server. Cached screens remain available inside the app;
-      new changes will sync when the server is reachable again.
+      Fryday Desktop is the app. Your workspace &mdash; people, attendance, reports and sign-off &mdash;
+      runs on a Fryday server. If it runs on this computer, Fryday finds it automatically.
     </p>
-    <label for="server">Server URL</label>
-    <input id="server" type="url" placeholder="https://fryday.company.com" autocomplete="url" />
+
+    <div class="status" role="status" aria-live="polite">
+      <span class="dot" id="dot"></span>
+      <div id="status-text">Looking for a workspace on this computer&hellip;</div>
+    </div>
+
+    <div id="share" style="display:none;margin:4px 0 6px">
+      <div class="hint" style="margin:0 0 6px">Team members on this network can connect to:</div>
+      <div class="url" id="lan-url"></div>
+      <div class="qr" id="qr" style="margin-top:10px" aria-label="Workspace QR code"></div>
+    </div>
+
     <div class="row">
-      <button class="primary" id="connect">Connect</button>
-      <button id="retry">Retry</button>
+      <button class="primary" id="primary" disabled>Open Fryday</button>
+      <button id="search">Search again</button>
+      <button class="link" id="quit">Quit</button>
     </div>
     <div id="msg" role="status"></div>
-    <div class="hint">Ask your administrator for the exact workspace URL. Use https:// in production.</div>
+
+    <details id="advanced">
+      <summary>Connect to a team workspace</summary>
+      <p class="hint" style="margin-top:10px">
+        Joining a workspace hosted by someone else? Enter the address your administrator shared.
+        Use <b>https://</b> in production. Everyone on the team connects to the same address to stay in sync.
+      </p>
+      <label for="server">Workspace address</label>
+      <input id="server" type="url" placeholder="https://fryday.company.com" autocomplete="url" />
+      <div class="row">
+        <button id="connect">Connect</button>
+      </div>
+    </details>
+
+    <div class="hint" id="help">
+      Workspace server not running? Start Fryday on the computer that hosts it. This screen keeps
+      retrying automatically &mdash; or choose <b>Search again</b>.
+    </div>
+    <div class="tried" id="tried"></div>
   </main>
   <script>
+    const dot = document.getElementById("dot");
+    const statusText = document.getElementById("status-text");
+    const primary = document.getElementById("primary");
+    const search = document.getElementById("search");
+    const connect = document.getElementById("connect");
+    const quit = document.getElementById("quit");
     const input = document.getElementById("server");
     const msg = document.getElementById("msg");
+    const tried = document.getElementById("tried");
     const bridge = window.frydayDesktop;
-    if (bridge) bridge.getServerUrl().then((url) => { input.value = url || ""; });
-    document.getElementById("connect").onclick = async () => {
-      msg.textContent = "";
-      if (!bridge) { msg.textContent = "Desktop bridge unavailable."; return; }
-      const res = await bridge.setServerUrl(input.value);
-      if (!res.ok) msg.textContent = res.message;
+
+    function setStatus(kind, html) {
+      dot.className = "dot" + (kind ? " " + kind : "");
+      statusText.innerHTML = html;
+    }
+
+    const RETRY_MS = 12000;
+    let checking = false;
+    let retryTimer = null;
+
+    function setMessage(text, ok) {
+      msg.textContent = text || "";
+      msg.className = ok ? "ok" : "";
+    }
+
+    function scheduleRetry() {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        if (document.visibilityState === "visible") refresh();
+        else scheduleRetry();
+      }, RETRY_MS);
+    }
+
+    async function refresh() {
+      if (checking) return;
+      checking = true;
+      setMessage("");
+      primary.disabled = true;
+      setStatus("", "Looking for a workspace on this computer&hellip;");
+      try {
+        if (!bridge) {
+          setStatus("bad", "Desktop bridge unavailable. Reinstall the Fryday app.");
+          return;
+        }
+        const result = await bridge.discover();
+        const share = document.getElementById("share");
+        if (result.url) {
+          clearTimeout(retryTimer);
+          setStatus("ok", '<b>Workspace found</b><br><span class="url">' + result.url + "</span>");
+          primary.disabled = false;
+          if (share && result.lan_urls && result.lan_urls.length) {
+            document.getElementById("lan-url").textContent = result.lan_urls[0];
+            document.getElementById("qr").innerHTML = result.qr_svg || "";
+            share.style.display = "block";
+          } else if (share) {
+            share.style.display = "none";
+          }
+        } else {
+          if (share) share.style.display = "none";
+          setStatus("bad", "<b>No workspace found on this computer.</b><br>Start the Fryday server, or connect to a team workspace below.");
+          scheduleRetry();
+        }
+        tried.textContent = result.candidates.length ? "Tried: " + result.candidates.join("  ·  ") : "";
+      } finally {
+        checking = false;
+      }
+    }
+
+    bridge?.workspaceState().then((state) => {
+      const prefill = state.saved || (state.baked && !state.baked.includes("localhost") ? state.baked : "");
+      if (prefill) input.value = prefill;
+    });
+
+    primary.onclick = () => bridge.open();
+    search.onclick = () => refresh();
+    quit.onclick = () => bridge.quit();
+    connect.onclick = async () => {
+      setMessage("");
+      connect.disabled = true;
+      const result = await bridge.setServerUrl(input.value);
+      connect.disabled = false;
+      if (!result.ok) setMessage(result.message);
     };
-    document.getElementById("retry").onclick = () => {
-      if (bridge) bridge.reload();
-      else window.location.reload();
-    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") connect.click();
+    });
+
+    refresh();
   </script>
 </body>
 </html>

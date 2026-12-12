@@ -170,7 +170,43 @@ function showAuth() {
   document.documentElement.classList.remove("booting");
   $("#app-shell")?.classList.add("hidden");
   $("#lgn")?.classList.add("on");
+  const resetFlow = new URLSearchParams(window.location.search).get("reset");
+  if ($("#s0")) $("#s0").style.display = "none";
+  if ($("#s4")) $("#s4").style.display = "none";
+  if (!resetFlow) {
+    if ($("#s2")) $("#s2").style.display = "none";
+    if ($("#s3")) $("#s3").style.display = "none";
+    if ($("#s1")) $("#s1").style.display = "block";
+  }
   updateOfflineBar();
+}
+
+function showSetupPanel() {
+  $("#lgn")?.classList.add("on");
+  $("#s0").style.display = "block";
+  $("#s1").style.display = "none";
+  $("#s2").style.display = "none";
+  $("#s3").style.display = "none";
+  $("#s4").style.display = "none";
+  $("#su-name")?.focus();
+}
+
+function showForcedPasswordPanel() {
+  $("#lgn")?.classList.add("on");
+  $("#app-shell")?.classList.add("hidden");
+  $("#s0").style.display = "none";
+  $("#s1").style.display = "none";
+  $("#s2").style.display = "none";
+  $("#s3").style.display = "none";
+  $("#s4").style.display = "block";
+  $("#npw")?.focus();
+}
+
+async function enterWorkspace() {
+  showApp();
+  flushQueue().catch(() => {});
+  await navigate(defaultViewFor(currentUser));
+  toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
 }
 
 function showApp() {
@@ -258,6 +294,17 @@ async function checkSession() {
     showAuth();
     return;
   }
+  // A brand-new workspace has no accounts yet: open the admin registration.
+  try {
+    const setup = await apiFetch("/api/setup/status");
+    if (setup.needs_setup) {
+      showAuth();
+      showSetupPanel();
+      return;
+    }
+  } catch {
+    // Offline or older server: continue with the normal session flow.
+  }
   const token = getToken();
   if (!token) {
     showAuth();
@@ -269,16 +316,22 @@ async function checkSession() {
   loader.show();
   try {
     currentUser = await apiFetch("/api/auth/me");
+    if (currentUser.must_change_password) {
+      showForcedPasswordPanel();
+      return;
+    }
     showApp();
     await navigate(defaultViewFor(currentUser));
-  } catch {
+  } catch (err) {
     currentUser = getStoredUser();
-    if (currentUser && !navigator.onLine) {
-      // Keep the installed workspace usable offline; privileged writes still
-      // require a live session and are rejected or queued explicitly.
+    // Network failures and 5xx responses mean the server is unreachable, not
+    // that the session is invalid (401 clears it in the API client). Keep the
+    // installed workspace usable with the last cached session.
+    const serverUnavailable = Boolean(err?.offline) || Number(err?.status) >= 500;
+    if (currentUser && (serverUnavailable || !navigator.onLine)) {
       showApp();
       await navigate(defaultViewFor(currentUser));
-      toast("Offline mode. Showing your last cached workspace.", "wr");
+      toast("Server unreachable. Showing your last cached workspace.", "wr");
       return;
     }
     showAuth();
@@ -584,11 +637,12 @@ function initLoginScreen() {
       pending2faCsrf = null;
       persistRememberedEmail();
       $("#s2").style.display = "none";
+      if (currentUser.must_change_password) {
+        showForcedPasswordPanel();
+        return;
+      }
       $("#s1").style.display = "block";
-      showApp();
-      flushQueue().catch(() => {});
-      await navigate(defaultViewFor(currentUser));
-      toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
+      await enterWorkspace();
     } catch (err) {
       $("#oe").textContent = err.message;
       $("#otp").classList.remove("shk");
@@ -636,15 +690,88 @@ function initLoginScreen() {
       setAuthSession(res.access_token, res.user, res.csrf_token || null);
       currentUser = res.user;
       persistRememberedEmail();
-      showApp();
-      flushQueue().catch(() => {});
-      await navigate(defaultViewFor(currentUser));
-      toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
+      if (currentUser.must_change_password) {
+        showForcedPasswordPanel();
+        return;
+      }
+      await enterWorkspace();
     } catch (err) {
       errBox.textContent = err.message;
       errBox.classList.remove("hidden");
       shakeField($("#f2"), "");
       toast(err.message, "er");
+    } finally {
+      loader.hide();
+    }
+  });
+
+  $("#setup-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const errBox = $("#setup-error");
+    errBox.classList.add("hidden");
+    const fullName = $("#su-name").value.trim();
+    const email = $("#su-em").value.trim();
+    const password = $("#su-pw").value;
+    const confirm = $("#su-pw2").value;
+    if (fullName.length < 2) {
+      shakeField($("#f0a"), "Enter your full name.");
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      shakeField($("#f0b"), "Enter a valid work email address.");
+      return;
+    }
+    if (password.length < 8) {
+      shakeField($("#f0c"), "Password must be at least 8 characters.");
+      return;
+    }
+    if (password !== confirm) {
+      shakeField($("#f0d"), "The two passwords do not match.");
+      return;
+    }
+    loader.show();
+    try {
+      const res = await apiFetch("/api/setup/admin", {
+        method: "POST",
+        body: { full_name: fullName, email, password },
+      });
+      setAuthSession(res.access_token, res.user, res.csrf_token || null);
+      currentUser = res.user;
+      $("#s0").style.display = "none";
+      $("#s1").style.display = "block";
+      await enterWorkspace();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove("hidden");
+    } finally {
+      loader.hide();
+    }
+  });
+
+  $("#force-pw-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const errBox = $("#force-pw-error");
+    errBox.classList.add("hidden");
+    const password = $("#npw").value;
+    const confirm = $("#npw2").value;
+    if (password.length < 8) {
+      shakeField($("#f4a"), "Password must be at least 8 characters.");
+      return;
+    }
+    if (password !== confirm) {
+      shakeField($("#f4b"), "The two passwords do not match.");
+      return;
+    }
+    loader.show();
+    try {
+      await apiFetch("/api/auth/set-password", { method: "POST", body: { new_password: password } });
+      currentUser.must_change_password = false;
+      $("#s4").style.display = "none";
+      $("#s1").style.display = "block";
+      await enterWorkspace();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove("hidden");
     } finally {
       loader.hide();
     }

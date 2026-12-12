@@ -1,6 +1,6 @@
 {
   "name": "fryday-desktop",
-  "version": "1.1.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Fryday desktop shell for Windows",
   "main": "main.js",
@@ -20,13 +20,21 @@
     "appId": "com.fryday.desktop",
     "productName": "Fryday",
     "asar": true,
-    "files": ["main.js", "preload.js", "offline.html", "config.json", "package.json"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "config.json",
+      "package.json"
+    ],
     "directories": {
       "output": "release",
       "buildResources": "assets"
     },
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "icon.ico",
       "artifactName": "Fryday-Setup-Windows.${ext}"
     },
@@ -39,5 +47,8 @@
       "installerHeaderIcon": "icon.ico",
       "shortcutName": "Fryday"
     }
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
   }
 }

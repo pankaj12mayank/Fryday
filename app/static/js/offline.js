@@ -13,6 +13,7 @@ const QUEUEABLE_PREFIXES = [
   "/api/blockers",
   "/api/uploads/eod-single",
   "/api/notifications",
+  "/api/challenges/kudos",
 ];
 
 const NEVER_QUEUE = [

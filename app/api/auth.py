@@ -33,9 +33,13 @@ from app.services.challenge_service import record_repeatable_event
 from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
+    InviteUserRequest,
+    InviteUserResponse,
     LoginRequest,
+    NewPasswordRequest,
     ResetPasswordRequest,
     SessionOut,
+    SetupAdminRequest,
     TokenResponse,
     TwoFactorCodeRequest,
     TwoFactorDisableRequest,
@@ -64,6 +68,7 @@ def _to_user_brief(user: User, db: Session) -> UserBrief:
         full_name=user.full_name,
         role=cast(RoleType, user.role),
         is_active=user.is_active,
+        must_change_password=bool(user.must_change_password),
         employee_id=emp.id if emp else None,
         last_login_at=user.last_login_at,
         created_at=user.created_at,
@@ -172,6 +177,35 @@ def _record_failed_attempt(
     )
     db.commit()
     return locked
+
+
+def _guard_role_assignment(db: Session, current_user: User, role: str) -> None:
+    """Shared role guardrails for creating and inviting accounts."""
+    if role not in VALID_ROLES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role.")
+    if role == "super_admin":
+        if current_user.role != "super_admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can create Super Admin accounts.")
+        if db.query(User.id).filter(User.role == "super_admin").first():
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A Super Admin already exists. Only one Super Admin account is allowed.")
+    if current_user.role == "project_manager" and role not in {"project_manager", "hr", "employee"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
+
+
+def _generate_temporary_password() -> str:
+    """A one-time password that always satisfies the default policy."""
+    import secrets
+    import string
+
+    alphabet = string.ascii_letters + string.digits
+    while True:
+        candidate = "Fd-" + "".join(secrets.choice(alphabet) for _ in range(10)) + "!7"
+        if (
+            any(ch.isupper() for ch in candidate)
+            and any(ch.islower() for ch in candidate)
+            and any(ch.isdigit() for ch in candidate)
+        ):
+            return candidate
 
 
 def _complete_login(
@@ -340,6 +374,76 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
         )
 
     return _complete_login(user, request, response, db, policy, method="password")
+
+
+@router.get("/setup/status")
+def setup_status(db: Session = Depends(get_db)):
+    """Whether this workspace still needs its first admin account."""
+    return {"needs_setup": db.query(User.id).first() is None}
+
+
+@router.post("/setup/admin", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def setup_admin(
+    payload: SetupAdminRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """First-run registration: create the workspace Super Admin and sign in.
+
+    Only allowed while the workspace has no accounts at all, so it cannot be
+    used to add another admin later.
+    """
+    if db.query(User.id).first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This workspace is already set up. Sign in instead.")
+
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.password, min_length=policy.password_min_length)
+    user = User(
+        email=str(payload.email).lower().strip(),
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(payload.password),
+        role="super_admin",
+        is_active=True,
+        must_change_password=False,
+    )
+    db.add(user)
+    db.flush()
+    log_audit(
+        db,
+        action="WORKSPACE_SETUP",
+        entity_type="user",
+        entity_id=user.id,
+        user=user,
+        details={"email": user.email},
+        request=request,
+    )
+    return _complete_login(user, request, response, db, policy, method="setup")
+
+
+@router.post("/auth/set-password")
+def set_pending_password(
+    payload: NewPasswordRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Complete a forced password change for an invited/temporary account."""
+    if not current_user.must_change_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No password change is pending for this account.")
+    if verify_password(payload.new_password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a password different from the temporary one.")
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.new_password, min_length=policy.password_min_length)
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.must_change_password = False
+    current_jti = getattr(request.state, "session_jti", None)
+    for sess in db.query(UserSession).filter(UserSession.user_id == current_user.id, UserSession.is_revoked.is_(False)).all():
+        if sess.jti != current_jti:
+            sess.is_revoked = True
+    log_audit(db, action="INITIAL_PASSWORD_SET", entity_type="user", entity_id=current_user.id, user=current_user, request=request)
+    db.commit()
+    return {"message": "Password updated. Welcome to Fryday."}
 
 
 @router.post("/auth/2fa/login", response_model=TokenResponse)
@@ -573,6 +677,7 @@ def change_password(
     policy = get_security_policy(db)
     ensure_password_policy(payload.new_password, min_length=policy.password_min_length)
     current_user.password_hash = hash_password(payload.new_password)
+    current_user.must_change_password = False
     # Revoke other sessions upon password change for security hygiene
     current_jti = getattr(request.state, "session_jti", None)
     for sess in db.query(UserSession).filter(UserSession.user_id == current_user.id, UserSession.is_revoked.is_(False)).all():
@@ -656,6 +761,7 @@ def reset_password(
     policy = get_security_policy(db)
     ensure_password_policy(payload.new_password, min_length=policy.password_min_length)
     user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
     for sess in db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).all():
         sess.is_revoked = True
     log_audit(db, action="PASSWORD_RESET_COMPLETED", entity_type="user", entity_id=user.id, user=user, request=request)
@@ -694,17 +800,7 @@ def create_user(
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A user with this email already exists.")
 
-    # Role guardrails
-    if payload.role not in VALID_ROLES:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role.")
-    if payload.role == "super_admin":
-        if current_user.role != "super_admin":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can create Super Admin accounts.")
-        existing_sa = db.query(User.id).filter(User.role == "super_admin").first()
-        if existing_sa:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A Super Admin already exists. Only one Super Admin account is allowed.")
-    if current_user.role == "project_manager" and payload.role not in {"project_manager", "hr", "employee"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
+    _guard_role_assignment(db, current_user, payload.role)
 
     policy = get_security_policy(db)
     ensure_password_policy(payload.password, min_length=policy.password_min_length)
@@ -715,6 +811,7 @@ def create_user(
         password_hash=hash_password(payload.password),
         role=payload.role,
         is_active=payload.is_active,
+        must_change_password=True,
     )
     db.add(user)
     db.flush()
@@ -738,6 +835,60 @@ def create_user(
     db.refresh(user)
     record_repeatable_event(db, current_user, "admin_action", "user_management")
     return _to_user_brief(user, db)
+
+
+@router.post("/users/invite", response_model=InviteUserResponse, status_code=status.HTTP_201_CREATED)
+def invite_user(
+    payload: InviteUserRequest,
+    request: Request,
+    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    db: Session = Depends(get_db),
+):
+    """Create a team account with a one-time temporary password.
+
+    The password is returned exactly once; the member must set their own
+    password on first sign-in.
+    """
+    email = str(payload.email).lower().strip()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A user with this email already exists.")
+    _guard_role_assignment(db, current_user, payload.role)
+
+    temporary_password = _generate_temporary_password()
+    user = User(
+        email=email,
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(temporary_password),
+        role=payload.role,
+        is_active=True,
+        must_change_password=True,
+    )
+    db.add(user)
+    db.flush()
+
+    if payload.employee_id is not None:
+        emp = db.get(Employee, payload.employee_id)
+        if not emp:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked employee not found.")
+        emp.user_id = user.id
+
+    log_audit(
+        db,
+        action="INVITE_USER",
+        entity_type="user",
+        entity_id=user.id,
+        user=current_user,
+        details={"email": user.email, "role": user.role},
+        request=request,
+    )
+    db.commit()
+    db.refresh(user)
+    record_repeatable_event(db, current_user, "admin_action", "user_management")
+    return InviteUserResponse(
+        user=_to_user_brief(user, db),
+        temporary_password=temporary_password,
+        message="Share the temporary password privately. The member must change it on first sign-in.",
+    )
 
 
 @router.patch("/users/{user_id}", response_model=UserBrief)
@@ -782,6 +933,7 @@ def update_user(
         policy = get_security_policy(db)
         ensure_password_policy(payload.password, min_length=policy.password_min_length)
         user.password_hash = hash_password(payload.password)
+        user.must_change_password = True
         changes["password_reset"] = True
         for sess in db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.is_revoked.is_(False)).all():
             sess.is_revoked = True
