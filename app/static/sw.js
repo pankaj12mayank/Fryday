@@ -1,29 +1,69 @@
 /* Fryday service worker: offline app shell + read-through API cache. */
-const VERSION = "fryday-v8";
+const VERSION = "fryday-v9";
 const SHELL_CACHE = `${VERSION}-shell`;
+const RUNTIME_CACHE = `${VERSION}-runtime`;
 const API_CACHE = `${VERSION}-api`;
-const SHELL = [
+
+// Keep this list in sync with the real module graph: tests/test_pwa_assets.py
+// fails when an imported module is missing here.
+const PRECACHE = [
   "/",
   "/static/index.html",
   "/static/css/fonts.css",
   "/static/css/tokens.css",
   "/static/css/components.css",
-  "/static/js/app.js",
-  "/static/js/core.js",
-  "/static/js/api.js",
-  "/static/js/offline.js",
   "/static/js/theme-init.js",
+  "/static/vendor/chart.umd.min.js",
+  "/static/js/app.js",
+  "/static/js/api.js",
+  "/static/js/core.js",
+  "/static/js/offline.js",
+  "/static/js/command_palette.js",
+  "/static/js/views/admin.js",
+  "/static/js/views/admin_legacy.js",
+  "/static/js/views/challenge_ui.js",
+  "/static/js/views/daily_monitor.js",
+  "/static/js/views/employee_dashboard.js",
+  "/static/js/views/employees.js",
+  "/static/js/views/hr_dashboard.js",
+  "/static/js/views/hr_evaluations.js",
+  "/static/js/views/hubs.js",
+  "/static/js/views/monthly_eval.js",
+  "/static/js/views/my_eod.js",
+  "/static/js/views/overview.js",
+  "/static/js/views/pmo_dashboard.js",
+  "/static/js/views/pmo_evaluations.js",
+  "/static/js/views/reports.js",
+  "/static/js/views/tasks.js",
+  "/static/js/views/team_analytics.js",
+  "/static/js/views/today.js",
+  "/static/js/views/uploads.js",
+  "/static/fonts/plus-jakarta-sans-400.woff2",
+  "/static/fonts/plus-jakarta-sans-500.woff2",
+  "/static/fonts/plus-jakarta-sans-600.woff2",
+  "/static/fonts/plus-jakarta-sans-700.woff2",
+  "/static/fonts/plus-jakarta-sans-800.woff2",
+  "/static/fonts/space-grotesk-500.woff2",
+  "/static/fonts/space-grotesk-700.woff2",
   "/static/favicon.svg",
+  "/static/favicon.ico",
+  "/static/apple-touch-icon.png",
+  "/static/icon-192.png",
+  "/static/icon-512.png",
   "/static/manifest.json",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .catch(() => undefined)
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      // Cache entries one by one: a single missing file must not leave the
+      // whole shell precache empty, but failures are reported, not hidden.
+      const results = await Promise.allSettled(PRECACHE.map((url) => cache.add(url)));
+      const failed = results.filter((result) => result.status === "rejected").length;
+      if (failed) console.warn(`Fryday SW: ${failed}/${PRECACHE.length} shell files failed to precache.`);
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -34,6 +74,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) => Promise.all(keys.filter((key) => !key.startsWith(VERSION)).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "fryday:purge-api-cache") {
+    event.waitUntil(caches.delete(API_CACHE));
+  }
 });
 
 function tokenKey(request) {
@@ -57,42 +103,76 @@ async function trimCache(name, maxEntries) {
   }
 }
 
-async function networkFirst(request, cacheName, fallback) {
+async function networkFirst(request, cacheName, fallbackPath) {
   const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
     if (response && response.ok) {
-      cache.put(request, response.clone()).then(() => trimCache(cacheName, cacheName === API_CACHE ? 120 : 60));
+      const copy = response.clone();
+      cache
+        .put(request, copy)
+        .then(() => trimCache(cacheName, 40))
+        .catch(() => undefined);
     }
     return response;
   } catch (err) {
     const cached = await cache.match(request);
     if (cached) return cached;
-    if (fallback) {
+    const shell = await caches.open(SHELL_CACHE);
+    const shellCached = await shell.match(request);
+    if (shellCached) return shellCached;
+    if (fallbackPath) {
       const shell = await caches.open(SHELL_CACHE);
-      const shellHit = await shell.match(fallback);
+      const shellHit = await shell.match(fallbackPath);
       if (shellHit) return shellHit;
     }
     throw err;
   }
 }
 
+async function handleApi(request) {
+  const cache = await caches.open(API_CACHE);
+  const cacheRequest = apiCacheRequest(request);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      // Clone synchronously, before the page consumes the body.
+      const copy = response.clone();
+      cache
+        .put(cacheRequest, copy)
+        .then(() => trimCache(API_CACHE, 120))
+        .catch(() => undefined);
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(cacheRequest);
+    if (cached) return cached;
+    return new Response(JSON.stringify({ detail: "You are offline and this view is not cached yet." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+}
+
 async function cacheFirst(request) {
-  const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(request);
-  if (cached) {
-    fetch(request)
-      .then((response) => {
-        if (response && response.ok) cache.put(request, response.clone());
-      })
-      .catch(() => undefined);
-    return cached;
-  }
-  const response = await fetch(request);
-  if (response && response.ok && new URL(request.url).origin === self.location.origin) {
-    cache.put(request, response.clone());
-  }
-  return response;
+  const runtime = await caches.open(RUNTIME_CACHE);
+  const shell = await caches.open(SHELL_CACHE);
+  const cached = (await runtime.match(request)) || (await shell.match(request));
+  const network = fetch(request)
+    .then((response) => {
+      if (response && response.ok) {
+        runtime
+          .put(request, response.clone())
+          .then(() => trimCache(RUNTIME_CACHE, 80))
+          .catch(() => undefined);
+      }
+      return response;
+    })
+    .catch(() => undefined);
+  if (cached) return cached;
+  const fresh = await network;
+  if (fresh) return fresh;
+  throw new Error("Asset unavailable offline");
 }
 
 self.addEventListener("fetch", (event) => {
@@ -102,41 +182,21 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request, SHELL_CACHE, "/"));
+    event.respondWith(networkFirst(request, RUNTIME_CACHE, "/"));
     return;
   }
 
   if (url.pathname.startsWith("/api/")) {
-    // Never cache auth mutations or streaming downloads; GET reads are enough.
+    // Never cache downloads or backup archives; GET reads are enough.
     if (url.pathname.endsWith("/download") || url.pathname.includes("/backups/")) return;
-    const cacheRequest = apiCacheRequest(request);
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            caches.open(API_CACHE).then((cache) => {
-              cache.put(cacheRequest, response.clone()).then(() => trimCache(API_CACHE, 120));
-            });
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cache = await caches.open(API_CACHE);
-          const cached = await cache.match(cacheRequest);
-          if (cached) return cached;
-          return new Response(JSON.stringify({ detail: "You are offline and this view is not cached yet." }), {
-            status: 503,
-            headers: { "Content-Type": "application/json" },
-          });
-        })
-    );
+    event.respondWith(handleApi(request));
     return;
   }
 
   if (url.pathname.startsWith("/static/") || url.pathname === "/favicon.ico") {
     // Code and styles are network-first so a deploy applies on the next load;
-    // the cache still keeps the app working offline. Images/fonts stay cache-first.
+    // images and fonts stay cache-first.
     const isCode = /\.(js|css)$/.test(url.pathname);
-    event.respondWith(isCode ? networkFirst(request, SHELL_CACHE) : cacheFirst(request));
+    event.respondWith(isCode ? networkFirst(request, RUNTIME_CACHE, null) : cacheFirst(request));
   }
 });

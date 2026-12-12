@@ -26,6 +26,23 @@ def _json_default(obj):
     return str(obj)
 
 
+def _file_sha256(path: Path) -> str:
+    """SHA-256 of the stored artifact (chunked, no full-file read)."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _current_schema_revision(db: Session) -> str | None:
+    """Alembic revision currently applied, or None when unknown (e.g. tests)."""
+    try:
+        return db.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except Exception:  # noqa: BLE001 - table may not exist outside migrations
+        return None
+
+
 def _backup_root() -> Path:
     root = Path(get_settings().BACKUP_DIR).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -41,6 +58,9 @@ def _backup_fernet():
     settings = get_settings()
     key = settings.BACKUP_ENCRYPTION_KEY or settings.CONFIG_ENCRYPTION_KEY
     if not key:
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError("BACKUP_ENCRYPTION_KEY or CONFIG_ENCRYPTION_KEY must be set in production.")
+        logger.warning("No backup encryption key configured; deriving a development key from SECRET_KEY.")
         raw = settings.SECRET_KEY.encode("utf-8")
         key = base64.urlsafe_b64encode(_hl.sha256(raw).digest()).decode("ascii")
     return Fernet(key.encode("ascii") if isinstance(key, str) else key)
@@ -187,34 +207,53 @@ def create_database_backup(db: Session, *, encrypt: bool | None = None, upload_s
     table_counts: dict[str, int] = {}
     file_checksums: dict[str, str] = {}
     total_rows = 0
+    dialect = db.bind.dialect.name if db.bind else "unknown"
 
-    with ZipFile(archive_path, mode="w", compression=ZIP_DEFLATED) as zf:
-        for table in Base.metadata.sorted_tables:
-            rows = [dict(row._mapping) for row in db.execute(select(table)).fetchall()]
-            count = len(rows)
-            table_counts[table.name] = count
-            total_rows += count
+    # Read every table inside ONE snapshot so concurrent writes cannot produce
+    # orphan or duplicated rows in the backup (PostgreSQL REPEATABLE READ).
+    read_db = db
+    snapshot_session: Session | None = None
+    if dialect == "postgresql":
+        try:
+            snapshot_bind = db.get_bind().execution_options(isolation_level="REPEATABLE READ")
+            snapshot_session = Session(bind=snapshot_bind)
+            read_db = snapshot_session
+        except Exception as exc:  # noqa: BLE001 - fall back to the normal session
+            logger.warning("Backup snapshot isolation unavailable: %s", exc)
 
-            payload_bytes = json.dumps(rows, default=_json_default, indent=2).encode("utf-8")
-            rel_path = f"data/{table.name}.json"
-            file_checksums[rel_path] = hashlib.sha256(payload_bytes).hexdigest()
-            zf.writestr(rel_path, payload_bytes)
+    try:
+        with ZipFile(archive_path, mode="w", compression=ZIP_DEFLATED) as zf:
+            for table in Base.metadata.sorted_tables:
+                rows = [dict(row._mapping) for row in read_db.execute(select(table)).fetchall()]
+                count = len(rows)
+                table_counts[table.name] = count
+                total_rows += count
 
-        manifest = {
-            "application": get_settings().APP_NAME,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "database_dialect": db.bind.dialect.name if db.bind else "unknown",
-            "table_count": len(table_counts),
-            "total_rows": total_rows,
-            "tables": table_counts,
-            "sha256_files": file_checksums,
-        }
-        zf.writestr("manifest.json", json.dumps(manifest, indent=2).encode("utf-8"))
+                payload_bytes = json.dumps(rows, default=_json_default, indent=2).encode("utf-8")
+                rel_path = f"data/{table.name}.json"
+                file_checksums[rel_path] = hashlib.sha256(payload_bytes).hexdigest()
+                zf.writestr(rel_path, payload_bytes)
 
-    archive_sha256 = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-    settings = get_settings()
-    do_encrypt = bool(settings.BACKUP_ENCRYPTION_KEY) if encrypt is None else encrypt
+            manifest = {
+                "application": get_settings().APP_NAME,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "database_dialect": dialect,
+                "alembic_revision": _current_schema_revision(read_db),
+                "table_count": len(table_counts),
+                "total_rows": total_rows,
+                "tables": table_counts,
+                "sha256_files": file_checksums,
+            }
+            zf.writestr("manifest.json", json.dumps(manifest, indent=2).encode("utf-8"))
+    finally:
+        if snapshot_session is not None:
+            snapshot_session.close()
+
+    # Encrypt by default: an unencrypted backup exposes password hashes, TOTP
+    # secrets and API keys, and may be uploaded to S3.
+    do_encrypt = True if encrypt is None else encrypt
     final_path = encrypt_backup_file(archive_path) if do_encrypt else archive_path
+    archive_sha256 = _file_sha256(final_path)
 
     s3_info = upload_backup_to_s3(final_path) if upload_s3 else None
     pruned_local: list[str] = []
@@ -328,15 +367,32 @@ def restore_database_backup(db: Session, filename: str) -> dict:
                 tname = Path(rel_path).stem
                 table_data[tname] = json.loads(raw.decode("utf-8"))
 
+            # Refuse to load an old schema into a newer database.
+            backup_revision = manifest.get("alembic_revision")
+            current_revision = _current_schema_revision(db)
+            if backup_revision and current_revision and backup_revision != current_revision:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Backup schema revision {backup_revision} does not match the current "
+                        f"database revision {current_revision}. Run the matching migrations first."
+                    ),
+                )
+
+        # Only touch tables that the backup actually contains, and keep a
+        # verified safety copy of the current data before the destructive step.
+        restore_tables = [table for table in Base.metadata.sorted_tables if table.name in table_data]
+        safety = create_database_backup(db, encrypt=True, upload_s3=False, prune=False)
+
         restored_rows = 0
         restored_tables = 0
         dialect = db.bind.dialect.name if db.bind else ""
 
         with db.begin_nested():
-            for table in reversed(Base.metadata.sorted_tables):
+            for table in reversed(restore_tables):
                 db.execute(table.delete())
 
-            for table in Base.metadata.sorted_tables:
+            for table in restore_tables:
                 raw_rows = table_data.get(table.name, [])
                 if not raw_rows:
                     continue
@@ -358,6 +414,7 @@ def restore_database_backup(db: Session, filename: str) -> dict:
             "restored_from": archive_path.name,
             "restored_tables": restored_tables,
             "restored_rows": restored_rows,
+            "safety_backup": safety["filename"],
         }
     finally:
         if tmp_plain and tmp_plain.exists():

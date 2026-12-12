@@ -100,9 +100,11 @@ def test_config_center_permissions_and_test_connection(test_env):
     r_hr_put = client.put("/api/settings", headers=hr_h, json={"settings": {"hr_weight_pct": "50", "pmo_weight_pct": "50"}})
     assert r_hr_put.status_code == 403
 
-    # PM and SA can update
+    # PM can update ordinary workspace settings but not scoring/security ones.
     r_pm_put = client.put("/api/settings", headers=pm_h, json={"settings": {"hr_weight_pct": "50", "pmo_weight_pct": "50"}})
-    assert r_pm_put.status_code == 200, r_pm_put.text
+    assert r_pm_put.status_code == 400
+    r_pm_ok = client.put("/api/settings", headers=pm_h, json={"settings": {"org_phone": "+91-00000"}})
+    assert r_pm_ok.status_code == 200, r_pm_ok.text
     r_sa_put = client.put("/api/settings", headers=admin_h, json={"settings": {"hr_weight_pct": "40", "pmo_weight_pct": "60"}})
     assert r_sa_put.status_code == 200, r_sa_put.text
 

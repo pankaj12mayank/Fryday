@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.scoping import ensure_employee_access, ensure_project_access, scoped_employee_ids
 from app.core.security import get_current_user, require_roles
-from app.core.upload_security import validate_uploaded_file
+from app.core.upload_security import read_upload_limited, validate_uploaded_file
 from app.models.employee import Employee
 from app.models.evaluation import DailyPerformanceRecord, HrEvaluation, MonthlyEvaluation, PmoEvaluation
 from app.models.operations import Blocker, LeaveRecord, Notification
@@ -202,6 +202,39 @@ def _batch_lock_state(db: Session, batch: UploadBatch) -> tuple[bool, str | None
     return False, None
 
 
+def _row_overwrite_lock(db: Session, employee_id: int, record_date: date) -> str | None:
+    """Reason why an existing row for this employee/date must not be overwritten."""
+    approved_daily = (
+        db.query(DailyPerformanceRecord.id)
+        .filter(
+            DailyPerformanceRecord.employee_id == employee_id,
+            DailyPerformanceRecord.record_date == record_date,
+            or_(
+                DailyPerformanceRecord.hr_approval_status == "approved",
+                DailyPerformanceRecord.pmo_approval_status == "approved",
+            ),
+        )
+        .first()
+    )
+    if approved_daily:
+        return f"Daily review for {record_date.isoformat()} is already approved."
+    finalized_monthly = (
+        db.query(MonthlyEvaluation.id)
+        .filter(
+            MonthlyEvaluation.employee_id == employee_id,
+            MonthlyEvaluation.period_month == record_date.strftime("%Y-%m"),
+            or_(
+                MonthlyEvaluation.management_approval_status == "approved",
+                MonthlyEvaluation.status == "finalized",
+            ),
+        )
+        .first()
+    )
+    if finalized_monthly:
+        return f"Monthly evaluation for {record_date.strftime('%Y-%m')} is finalized."
+    return None
+
+
 def _batch_to_out(db: Session, batch: UploadBatch) -> UploadBatchOut:
     locked, reason = _batch_lock_state(db, batch)
     out = UploadBatchOut.model_validate(batch)
@@ -267,7 +300,7 @@ async def preview_scrum_upload(
     current_user: User = Depends(require_roles("super_admin", "project_manager")),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await file.read()
+    raw_bytes = await read_upload_limited(file)
     try:
         safe_name, ext = validate_uploaded_file(raw_bytes, file.filename, (".pdf", ".xlsx", ".xls", ".csv"))
     except HTTPException as exc:
@@ -289,7 +322,10 @@ async def preview_scrum_upload(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Failed to parse Scrum PDF: {exc}") from exc
     else:
         col_map_dict = json.loads(column_mapping) if column_mapping else None
-        parsed_items, headers, applied_map, errors = parse_scrum_spreadsheet(raw_bytes, filename=fname, column_mapping=col_map_dict)
+        try:
+            parsed_items, headers, applied_map, errors = parse_scrum_spreadsheet(raw_bytes, filename=fname, column_mapping=col_map_dict)
+        except Exception as exc:  # noqa: BLE001 - e.g. legacy .xls that openpyxl cannot read
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Failed to parse spreadsheet: {exc}") from exc
 
     matcher = EmployeeMatcher(db)
     preview_rows: list[dict] = []
@@ -401,6 +437,11 @@ def commit_scrum_upload(
                         row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": "Historical Scrum record exists (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
+                        lock_reason = _row_overwrite_lock(db, emp.id, payload.report_date)
+                        if lock_reason:
+                            preserved_count += 1
+                            row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": lock_reason})
+                            continue
                         existing.batch_id = batch.id
                         existing.period_type = payload.period_type
                         existing.project_name = row.project_name
@@ -531,7 +572,7 @@ async def upload_scrum_pdf(
     current_user: User = Depends(require_roles("super_admin", "project_manager")),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await file.read()
+    raw_bytes = await read_upload_limited(file)
     try:
         safe_name, _ = validate_uploaded_file(raw_bytes, file.filename, (".pdf",))
     except HTTPException as exc:
@@ -664,7 +705,7 @@ async def preview_hrms_excel(
     current_user: User = Depends(require_roles("super_admin", "hr")),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await file.read()
+    raw_bytes = await read_upload_limited(file)
     try:
         safe_name, _ = validate_uploaded_file(raw_bytes, file.filename, (".xlsx", ".xls", ".csv"))
     except HTTPException as exc:
@@ -680,14 +721,17 @@ async def preview_hrms_excel(
     grace_mins = get_int_setting(settings_map, "late_grace_minutes", 15)
     col_map_dict = json.loads(column_mapping) if column_mapping else None
 
-    parsed_rows, headers, applied_map, errors = parse_hrms_excel_detailed(
-        raw_bytes,
-        default_date=report_date,
-        standard_checkin_str=std_checkin,
-        late_grace_minutes=grace_mins,
-        column_mapping=col_map_dict,
-        filename=fname,
-    )
+    try:
+        parsed_rows, headers, applied_map, errors = parse_hrms_excel_detailed(
+            raw_bytes,
+            default_date=report_date,
+            standard_checkin_str=std_checkin,
+            late_grace_minutes=grace_mins,
+            column_mapping=col_map_dict,
+            filename=fname,
+        )
+    except Exception as exc:  # noqa: BLE001 - e.g. legacy .xls that openpyxl cannot read
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Failed to parse Excel workbook: {exc}") from exc
 
     matcher = EmployeeMatcher(db)
     seen_emp_dates: set[tuple[int, date]] = set()
@@ -806,6 +850,11 @@ def commit_hrms_upload(
                         row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": f"Existing attendance for {row.attendance_date.isoformat()} preserved (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
+                        lock_reason = _row_overwrite_lock(db, emp.id, row.attendance_date)
+                        if lock_reason:
+                            preserved_count += 1
+                            row_errors.append({"row": idx, "employee": row.raw_employee_name, "error": lock_reason})
+                            continue
                         existing.batch_id = batch.id
                         existing.status = row.status
                         existing.check_in = c_in
@@ -913,7 +962,7 @@ async def upload_hrms_excel(
     current_user: User = Depends(require_roles("super_admin", "hr")),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await file.read()
+    raw_bytes = await read_upload_limited(file)
     try:
         safe_name, ext = validate_uploaded_file(raw_bytes, file.filename, (".xlsx", ".xls"))
     except HTTPException as exc:
@@ -1059,7 +1108,7 @@ async def preview_bulk_eod(
 ):
     filename = f"bulk_eod_{eod_date.isoformat()}.txt"
     if file is not None and file.filename:
-        raw_bytes = await file.read()
+        raw_bytes = await read_upload_limited(file)
         try:
             safe_name, ext = validate_uploaded_file(raw_bytes, file.filename, (".txt", ".csv"))
         except HTTPException as exc:
@@ -1191,6 +1240,11 @@ def commit_bulk_eod(
                         row_errors.append({"row": idx, "employee": row.raw_author, "error": "Existing EOD preserved (overwrite not confirmed)."})
                         continue
                     if existing and payload.overwrite_existing:
+                        lock_reason = _row_overwrite_lock(db, emp.id, payload.eod_date)
+                        if lock_reason:
+                            preserved_count += 1
+                            row_errors.append({"row": idx, "employee": row.raw_author, "error": lock_reason})
+                            continue
                         existing.batch_id = batch.id
                         existing.project_name = row.project_name
                         existing.completed_tasks = row.completed_tasks
@@ -1201,6 +1255,11 @@ def commit_bulk_eod(
                         existing.hours_logged = row.hours_logged
                         existing.missing_information = missing
                         existing.raw_text = row.raw_text or existing.raw_text
+                        # Replaced content must be reviewed again.
+                        existing.review_status = "pending"
+                        existing.reviewed_by = None
+                        existing.reviewed_at = None
+                        existing.reviewer_notes = None
                         matched_count += 1
                         saved_count += 1
                         continue
@@ -1427,9 +1486,7 @@ def submit_single_eod(
 
     next_c = payload.next_day_commitments or payload.planned_next
     raw_text = f"Completed: {payload.completed_tasks}\nPending: {payload.pending_tasks or '-'}\nNext: {next_c or '-'}\nBlockers: {payload.blockers or 'None'}"
-    eod = EodSubmission(
-        employee_id=emp.id,
-        eod_date=payload.eod_date,
+    values: dict = dict(
         raw_author=emp.full_name,
         project_name=payload.project_name,
         completed_tasks=payload.completed_tasks.strip(),
@@ -1444,11 +1501,30 @@ def submit_single_eod(
         match_status="matched",
         match_confidence=1.0,
     )
-    db.add(eod)
+    # One manual EOD per employee per day: update today's entry instead of
+    # creating duplicates (bulk-imported rows keep their own batch rows).
+    existing = (
+        db.query(EodSubmission)
+        .filter(
+            EodSubmission.employee_id == emp.id,
+            EodSubmission.eod_date == payload.eod_date,
+            EodSubmission.batch_id.is_(None),
+        )
+        .first()
+    )
+    if existing:
+        eod = existing
+        for key, value in values.items():
+            setattr(eod, key, value)
+        action = "UPDATE_SINGLE_EOD"
+    else:
+        eod = EodSubmission(employee_id=emp.id, eod_date=payload.eod_date, **values)
+        db.add(eod)
+        action = "SUBMIT_SINGLE_EOD"
     db.flush()
     log_audit(
         db,
-        action="SUBMIT_SINGLE_EOD",
+        action=action,
         entity_type="eod_submission",
         entity_id=eod.id,
         user=current_user,
@@ -1496,6 +1572,8 @@ def review_eod_submission(
     eod = db.get(EodSubmission, eod_id)
     if not eod:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="EOD submission not found.")
+    if eod.employee_id:
+        ensure_employee_access(db, current_user, eod.employee_id)
 
     eod.review_status = payload.review_status
     eod.reviewed_by = current_user.id

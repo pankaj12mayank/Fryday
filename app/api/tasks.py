@@ -214,10 +214,13 @@ def update_task(
             task.is_on_time = task.completed_at.date() <= task.due_date
         else:
             task.is_on_time = True
-        delay_days = max(0, (task.completed_at.date() - task.due_date).days) if task.due_date else 0
-        db.add(
-            DeliveryRecord(
-                task_id=task.id,
+        # Only one delivery record per completion transition, never per PATCH.
+        if prev_status != "completed":
+            delay_days = max(0, (task.completed_at.date() - task.due_date).days) if task.due_date else 0
+            existing_delivery = (
+                db.query(DeliveryRecord).filter(DeliveryRecord.task_id == task.id).order_by(DeliveryRecord.id.desc()).first()
+            )
+            delivery_values = dict(
                 employee_id=task.employee_id,
                 project_id=task.project_id,
                 delivery_date=task.completed_at.date(),
@@ -226,10 +229,16 @@ def update_task(
                 delay_days=delay_days,
                 notes="Completed via task update",
             )
-        )
+            if existing_delivery:
+                for key, value in delivery_values.items():
+                    setattr(existing_delivery, key, value)
+            else:
+                db.add(DeliveryRecord(task_id=task.id, **delivery_values))
     elif "status" in data and data["status"] != "completed":
         task.completed_at = None
         task.is_on_time = None
+        # Reverting a completion removes the derived delivery record.
+        db.query(DeliveryRecord).filter(DeliveryRecord.task_id == task.id).delete(synchronize_session=False)
 
     if prev_status != task.status or "actual_hours" in data:
         db.add(
@@ -293,23 +302,29 @@ def verify_task(
             comment=f"PMO verification: {payload.verification_status}",
         )
     )
-    if payload.verification_status in ("approved", "needs_rework"):
+    if payload.verification_status in ("approved", "needs_rework") and prev_status == "completed":
         today_d = datetime.now(timezone.utc).date()
         delay_days = max(0, (today_d - task.due_date).days) if task.due_date else 0
-        db.add(
-            DeliveryRecord(
-                task_id=task.id,
-                employee_id=task.employee_id,
-                project_id=task.project_id,
-                delivery_date=today_d,
-                planned_date=task.due_date,
-                status="rework" if payload.verification_status == "needs_rework" else ("on_time" if delay_days == 0 else "delayed"),
-                delay_days=delay_days,
-                quality_score=100.0 if payload.verification_status == "approved" else 60.0,
-                verified_by=current_user.id,
-                notes=payload.verification_notes,
-            )
+        delivery_values = dict(
+            employee_id=task.employee_id,
+            project_id=task.project_id,
+            delivery_date=today_d,
+            planned_date=task.due_date,
+            status="rework" if payload.verification_status == "needs_rework" else ("on_time" if delay_days == 0 else "delayed"),
+            delay_days=delay_days,
+            quality_score=100.0 if payload.verification_status == "approved" else 60.0,
+            verified_by=current_user.id,
+            notes=payload.verification_notes,
         )
+        # Upsert: verifying twice must not double the delivery counts.
+        existing_delivery = (
+            db.query(DeliveryRecord).filter(DeliveryRecord.task_id == task.id).order_by(DeliveryRecord.id.desc()).first()
+        )
+        if existing_delivery:
+            for key, value in delivery_values.items():
+                setattr(existing_delivery, key, value)
+        else:
+            db.add(DeliveryRecord(task_id=task.id, **delivery_values))
 
     log_audit(
         db,

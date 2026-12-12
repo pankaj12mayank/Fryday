@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.6.0 - 2026-12-12
+
+Hardening release from the full QA audit (`docs/QA_AUDIT_2026-12-12.md`).
+
+### Security
+
+- Access tokens now require `type=access` and a tracked session (fixes a verified 2FA bypass).
+- Default/weak `SECRET_KEY` is refused in production and warned everywhere; encryption keys no longer silently derive in production.
+- PM privilege escalation closed: no self role change, no HR account management, MCP tokens only for self, sessions/settings/schedules restricted.
+- Canonical `APP_BASE_URL` for reset links, proxy headers trusted only when configured, forwarded-IP allowlist.
+- Auth rate limiting on login/2FA/setup/join/reset; first-run setup restricted to the host machine.
+- Service-worker API cache purged on logout.
+
+### Data integrity
+
+- Approved daily records are never silently rescored; monthly regeneration reopens rejected gates and never mutates management-approved records.
+- Backups include the Alembic revision, restore verifies it, only touches tables present in the archive and takes a safety backup first.
+- Backup snapshots use a single repeatable-read transaction; manual backups are encrypted by default and hashed after encryption.
+- Duplicate EOD/delivery records prevented; upload overwrites respect sign-off locks and reset EOD review state.
+- Fixed the `monthly_generation` job (`run_day_of_month` parsing + missing handler), org-timezone cron and handler dates.
+
+### Offline, PWA and desktop
+
+- The service worker now precaches the complete module graph (guarded by a test), with separate shell/runtime caches.
+- Offline queue: honest failure when full, owner-aware dedupe, retry classification, no lost items during flush.
+- Queueing on server-unreachable (not just `navigator.onLine`).
+- Desktop: redirects can no longer re-point the saved workspace, IPC validates the sender, LAN URL keeps the workspace scheme/port, window bounds are clamped.
+
+### UI
+
+- Employee Reports no longer 403s; Smart Assist reads the real cockpit exception keys.
+- MCP token stays visible until copied; config masking survives save.
+- Command palette respects roles and cancels stale searches; modal focus is trapped/restored.
+- Toasts and the offline bar sit above the mobile quick bar; onboarding is only dismissed on finish/skip.
+
 ## 1.5.0 - 2026-12-12
 
 ### Team experience

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import log_audit
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import get_current_user, require_roles
+from app.core.security import require_roles
 from app.models.employee import Employee
 from app.models.system import AuditLog, SystemSetting
 from app.models.uploads import UploadBatch
@@ -84,7 +84,8 @@ def list_audit_logs(
         q = q.filter(AuditLog.entity_type == entity_type.strip())
     if user_email:
         q = q.filter(AuditLog.user_email.ilike(f"%{user_email.strip()}%"))
-    return q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(min(limit, 500)).all()
+    bounded = min(max(limit, 1), 500)
+    return q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(bounded).all()
 
 
 def _audit_log_item(row: AuditLog) -> dict:
@@ -352,7 +353,7 @@ def restore_backup(
 
 @router.get("/settings", response_model=list[SettingItem])
 def list_settings(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("super_admin", "project_manager", "hr")),
     db: Session = Depends(get_db),
 ):
     rows = db.query(SystemSetting).order_by(SystemSetting.category, SystemSetting.key).all()
@@ -382,4 +383,6 @@ def update_settings(
 
     db.commit()
     record_repeatable_event(db, current_user, "admin_action", "system_settings")
-    return db.query(SystemSetting).order_by(SystemSetting.category, SystemSetting.key).all()
+    # Never echo real secret values back: the UI treats every response as masked.
+    refreshed = db.query(SystemSetting).order_by(SystemSetting.category, SystemSetting.key).all()
+    return mask_secret_values(refreshed)

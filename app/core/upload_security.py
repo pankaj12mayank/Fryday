@@ -19,6 +19,30 @@ def sanitize_filename(filename: str | None, default: str = "upload.bin") -> str:
     return cleaned[:180]
 
 
+async def read_upload_limited(file) -> bytes:
+    """Read an UploadFile in chunks and abort as soon as the size limit is hit.
+
+    ``validate_uploaded_file`` still re-checks the final size, but this avoids
+    buffering an arbitrarily large request body in memory first.
+    """
+    settings = get_settings()
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"File exceeds {settings.MAX_UPLOAD_SIZE_MB} MB upload limit.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def validate_uploaded_file(
     raw_bytes: bytes,
     filename: str | None,

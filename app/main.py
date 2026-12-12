@@ -33,8 +33,20 @@ _CSRF_EXEMPT_PATHS = {"/api/auth/login", "/api/auth/2fa/login", "/api/auth/forgo
 async def lifespan(app: FastAPI):
     """Bootstrap default system settings, scheduled jobs and start the APScheduler background runner."""
     settings = get_settings()
-    if settings.ENVIRONMENT == "production" and "change" in settings.SECRET_KEY.lower():
-        logger.warning("SECURITY WARNING: Default SECRET_KEY detected in production; configure SECRET_KEY via environment variable.")
+    weak_secret = (
+        settings.SECRET_KEY.startswith("Fryday-dev-secret")
+        or "change" in settings.SECRET_KEY.lower()
+        or len(settings.SECRET_KEY) < 32
+    )
+    if weak_secret:
+        if settings.ENVIRONMENT == "production":
+            raise RuntimeError(
+                "SECRET_KEY must be a strong, unique value before running in production. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+            )
+        logger.warning(
+            "SECURITY WARNING: default/weak SECRET_KEY in use. Set SECRET_KEY in .env before exposing this workspace."
+        )
     db_dep = app.dependency_overrides.get(get_db, get_db)
     gen = db_dep()
     db = next(gen)
@@ -172,7 +184,10 @@ def create_app() -> FastAPI:
         is_https = (
             settings.HTTPS_ENABLED
             or request.url.scheme == "https"
-            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+            or (
+                settings.TRUST_PROXY_HEADERS
+                and request.headers.get("x-forwarded-proto", "").lower() == "https"
+            )
         )
         if is_https:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

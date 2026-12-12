@@ -35,6 +35,7 @@ export async function renderReportsView(container, { user }) {
   const allowPM = allowSA || isPM(user);
   const allowHR = allowSA || isHR(user);
   const allowAny = allowSA || allowPM || allowHR;
+  const allowEMP = user.role === "employee";
 
   function getAllowedReportOptions() {
     const all = [
@@ -42,7 +43,7 @@ export async function renderReportsView(container, { user }) {
       { value: "hr_monthly", label: "HR Monthly Report", allow: allowHR },
       { value: "pmo_monthly", label: "PMO Monthly Report", allow: allowPM },
       { value: "management_summary", label: "Executive Summary PDF", allow: allowSA },
-      { value: "employee_dossier", label: "Individual Employee Monthly Report", allow: allowAny },
+      { value: "employee_dossier", label: "Individual Employee Monthly Report", allow: allowAny || allowEMP },
       { value: "daily", label: "Daily Performance & Discrepancies", allow: allowAny },
       { value: "attendance", label: "HRMS Attendance Log", allow: allowHR },
       { value: "tasks", label: "Task & Delivery Report", allow: allowPM },
@@ -52,18 +53,21 @@ export async function renderReportsView(container, { user }) {
 
   async function init() {
     const allowed = getAllowedReportOptions();
-    if (allowed.length && !allowed.some((o) => o.value === reportType)) {
+    if (!allowed.length) {
+      // No permitted report type: render the page instead of firing a 403.
+      render();
+      return;
+    }
+    if (!allowed.some((o) => o.value === reportType)) {
       reportType = allowed[0].value;
     }
-    try {
-      [departments, employees] = await Promise.all([
-        apiFetch("/api/employees/departments"),
-        apiFetch("/api/employees"),
-      ]);
-      await loadPreview();
-    } catch (err) {
-      toast(err.message, "er");
-    }
+    const [deptRes, empRes] = await Promise.allSettled([
+      apiFetch("/api/employees/departments"),
+      apiFetch("/api/employees"),
+    ]);
+    departments = deptRes.status === "fulfilled" ? deptRes.value : [];
+    employees = empRes.status === "fulfilled" ? empRes.value : [];
+    await loadPreview();
   }
 
   function buildQuery(extra = {}) {
@@ -249,15 +253,24 @@ export async function renderReportsView(container, { user }) {
       }
       loadPreview();
     });
+    function syncFilters() {
+      const dateEl = document.getElementById("rp-date");
+      const monthEl = document.getElementById("rp-month");
+      const deptEl = document.getElementById("rp-dept");
+      const empEl = document.getElementById("rp-emp");
+      if (dateEl) targetDate = dateEl.value;
+      if (monthEl) periodMonth = monthEl.value;
+      if (deptEl) department = deptEl.value;
+      if (empEl) employeeId = empEl.value;
+    }
+
     document.getElementById("rp-preview-btn").addEventListener("click", () => {
-      if (document.getElementById("rp-date")) targetDate = document.getElementById("rp-date").value;
-      if (document.getElementById("rp-month")) periodMonth = document.getElementById("rp-month").value;
-      if (document.getElementById("rp-dept")) department = document.getElementById("rp-dept").value;
-      if (document.getElementById("rp-emp")) employeeId = document.getElementById("rp-emp").value;
+      syncFilters();
       loadPreview();
     });
 
     document.getElementById("rp-xlsx-btn")?.addEventListener("click", () => {
+      syncFilters();
       withLoader(async () => {
         if (reportType === "employee_dossier") {
           if (!employeeId) throw new Error("Select an employee first.");
@@ -271,11 +284,13 @@ export async function renderReportsView(container, { user }) {
       }).catch((e) => toast(e.message, "er"));
     });
     document.getElementById("rp-csv-btn")?.addEventListener("click", () => {
+      syncFilters();
       withLoader(() => apiDownload(`/api/reports/export?${buildQuery({ format: "csv" })}`, `fryday_${reportType}.csv`)).catch((e) =>
         toast(e.message, "er")
       );
     });
     document.getElementById("rp-pdf-btn")?.addEventListener("click", () => {
+      syncFilters();
       withLoader(async () => {
         if (reportType === "employee_dossier") {
           if (!employeeId) throw new Error("Select an employee first.");

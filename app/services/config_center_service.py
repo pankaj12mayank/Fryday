@@ -9,7 +9,7 @@ import ssl
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
-from app.core.secrets import decrypt_secret, encrypt_secret, mask_secret
+from app.core.secrets import SECRET_MASK, decrypt_secret, encrypt_secret
 from app.models.system import SystemSetting
 from app.models.user import User
 from app.services.settings_service import (
@@ -168,7 +168,7 @@ def get_tab_settings(db: Session, tab_id: str, user: User) -> dict[str, Any]:
         val = settings_map.get(k)
         # Secrets are NEVER returned to the browser in full (all roles)
         if k in SECRET_KEYS:
-            result[k] = mask_secret(str(val)) if val and not isinstance(val, dict) else ""
+            result[k] = SECRET_MASK if val and not isinstance(val, dict) else ""
         else:
             result[k] = val if not isinstance(val, dict) else str(val)
 
@@ -225,15 +225,45 @@ def get_all_tabs_meta(user: User) -> dict[str, Any]:
     return tabs_meta
 
 
+# Workspace-wide security, mail, backup, scoring and automation settings that a
+# Project Manager must never change (privilege escalation / score manipulation).
+SUPER_ADMIN_ONLY_SETTINGS = {
+    "require_2fa",
+    "max_login_attempts",
+    "lockout_duration_minutes",
+    "session_timeout_minutes",
+    "password_min_length",
+    "secret_key_rotation_days",
+    "auto_approve_threshold",
+}
+SUPER_ADMIN_ONLY_PREFIXES = (
+    "smtp_",
+    "drive_",
+    "email_inbox_",
+    "backup_",
+    "smart_assist_",
+    "mcp_",
+    "slack_",
+    "weight_",
+)
+
+
+def is_super_admin_only_setting(key: str) -> bool:
+    return (
+        key in SUPER_ADMIN_ONLY_SETTINGS
+        or key.startswith(SUPER_ADMIN_ONLY_PREFIXES)
+        or key.endswith("_weight_pct")
+    )
+
+
 def apply_settings(db: Session, updates: dict[str, str], user: User, request: Any) -> dict[str, Any]:
     """Validate, apply settings changes, and audit log with old/new values."""
-    # Smart Assist drives an LLM provider + paid API usage → Super Admin only.
     if user.role != "super_admin":
-        smart_keys = sorted(k for k in updates if k.startswith("smart_assist_"))
-        if smart_keys:
+        blocked = sorted(key for key in updates if is_super_admin_only_setting(key))
+        if blocked:
             return {
                 "success": False,
-                "errors": [f"Only the Super Admin can change Smart Assist settings ({', '.join(smart_keys)})."],
+                "errors": [f"Only the Super Admin can change these settings: {', '.join(blocked)}."],
             }
 
     # Validate

@@ -1,6 +1,5 @@
 """Tests for Prompt 10 – Security, RBAC Matrix, Sessions, CSRF, Upload Validation, Backups & HTTPS Headers."""
 
-from io import BytesIO
 import json
 from zipfile import ZipFile
 
@@ -102,7 +101,7 @@ def test_password_policy_sessions_csrf_and_security_headers(test_env):
         assert sess_db is not None and sess_db.is_revoked is True
 
 
-def test_file_upload_validation_and_database_backups(test_env):
+def test_file_upload_validation_and_database_backups(test_env, tmp_path):
     client, _ = test_env
     admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
 
@@ -157,7 +156,7 @@ def test_file_upload_validation_and_database_backups(test_env):
     bk = client.post("/api/backups", headers=admin_h)
     assert bk.status_code == 201, bk.text
     b_info = bk.json()
-    assert b_info["filename"].startswith("Fryday_backup_") and b_info["filename"].endswith(".zip")
+    assert b_info["filename"].startswith("Fryday_backup_") and b_info["filename"].endswith((".zip", ".zip.enc"))
     assert b_info["table_count"] >= 15 and b_info["total_rows"] >= 1
 
     lst = client.get("/api/backups", headers=admin_h)
@@ -165,8 +164,16 @@ def test_file_upload_validation_and_database_backups(test_env):
 
     dl = client.get(f"/api/backups/{b_info['filename']}/download", headers=admin_h)
     assert dl.status_code == 200
-    assert dl.content[:2] == b"PK"
-    with ZipFile(BytesIO(dl.content), "r") as zf:
+    if b_info["encrypted"]:
+        from app.services.backup_service import decrypt_backup_file
+
+        saved = tmp_path / b_info["filename"]
+        saved.write_bytes(dl.content)
+        zip_path = decrypt_backup_file(saved, tmp_path / "decrypted.zip")
+    else:
+        zip_path = tmp_path / "backup.zip"
+        zip_path.write_bytes(dl.content)
+    with ZipFile(zip_path, "r") as zf:
         assert "manifest.json" in zf.namelist()
         manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
         assert "users" in manifest["tables"]
@@ -248,17 +255,23 @@ def test_three_role_rbac_scoped_access_and_management_signoff(test_env):
     assert client.get("/api/reports/preview?report_type=attendance&period_month=2026-12", headers=pm1_h).status_code == 403
     assert client.get("/api/reports/preview?report_type=management_summary&period_month=2026-12", headers=pm1_h).status_code == 403
 
-    # PM has full user/settings management but no backup/restore rights.
+    # PM can create Employee accounts only; HR/PM/SA management and
+    # security/scoring settings are Super Admin only. No backup/restore rights.
     assert client.post(
         "/api/users",
         headers=pm1_h,
-        json={"email": "pm_created@co.com", "full_name": "PM Created", "password": "Password1!", "role": "hr"},
+        json={"email": "pm_created@co.com", "full_name": "PM Created", "password": "Password1!", "role": "employee"},
     ).status_code == 201
+    assert client.post(
+        "/api/users",
+        headers=pm1_h,
+        json={"email": "pm_hr@co.com", "full_name": "PM Cannot HR", "password": "Password1!", "role": "hr"},
+    ).status_code == 403
     assert client.put(
         "/api/settings",
         headers=pm1_h,
         json={"settings": {"hr_weight_pct": "50", "pmo_weight_pct": "50"}},
-    ).status_code == 200
+    ).status_code == 400
     assert client.get("/api/audit-logs", headers=pm1_h).status_code == 200
     assert client.post("/api/backups", headers=pm1_h).status_code == 403
 

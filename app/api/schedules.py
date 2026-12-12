@@ -1,4 +1,4 @@
-"""Scheduled background job management endpoints (Super Admin & Project Manager write, HR read-only)."""
+"""Scheduled background job management endpoints (Super Admin writes, PM & HR read-only)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ def list_scheduled_jobs(
 def create_scheduled_job(
     payload: ScheduledJobCreate,
     request: Request,
-    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    current_user: User = Depends(require_roles("super_admin")),
     db: Session = Depends(get_db),
 ) -> ScheduledJobOut:
     """Create a new background job schedule (Super Admin / Project Manager only)."""
@@ -51,7 +51,7 @@ def update_scheduled_job(
     name: str,
     payload: ScheduledJobUpdate,
     request: Request,
-    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    current_user: User = Depends(require_roles("super_admin")),
     db: Session = Depends(get_db),
 ) -> ScheduledJobOut:
     """Update a scheduled job (cron, day-of-month, enabled)."""
@@ -74,7 +74,7 @@ def update_scheduled_job(
 @router.delete("/schedules/{name}")
 def delete_scheduled_job(
     name: str,
-    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    current_user: User = Depends(require_roles("super_admin")),
     db: Session = Depends(get_db),
 ) -> dict:
     """Delete a scheduled job."""
@@ -87,7 +87,7 @@ def delete_scheduled_job(
 @router.post("/schedules/{name}/run")
 def run_scheduled_job(
     name: str,
-    current_user: User = Depends(require_roles("super_admin", "project_manager")),
+    current_user: User = Depends(require_roles("super_admin")),
     db: Session = Depends(get_db),
 ) -> dict:
     """Trigger a scheduled job manually (Super Admin / Project Manager only)."""

@@ -2006,6 +2006,19 @@ tbody tr:hover {
   .main-area {
     padding-bottom: 86px;
   }
+  /* Keep toasts and the offline bar above the quick bar. */
+  #ts {
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 24px);
+  }
+  .to {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .offline-bar {
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+  }
 }
 
 /* ===== Onboarding tour ===== */

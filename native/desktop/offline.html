@@ -169,10 +169,13 @@
       }
     }
 
-    bridge?.workspaceState().then((state) => {
-      const prefill = state.saved || (state.baked && !state.baked.includes("localhost") ? state.baked : "");
-      if (prefill) input.value = prefill;
-    });
+    bridge
+      ?.workspaceState()
+      .then((state) => {
+        const prefill = state.saved || (state.baked && !state.baked.includes("localhost") ? state.baked : "");
+        if (prefill) input.value = prefill;
+      })
+      .catch(() => {});
 
     primary.onclick = () => bridge.open();
     search.onclick = () => refresh();
@@ -180,9 +183,14 @@
     connect.onclick = async () => {
       setMessage("");
       connect.disabled = true;
-      const result = await bridge.setServerUrl(input.value);
-      connect.disabled = false;
-      if (!result.ok) setMessage(result.message);
+      try {
+        const result = await bridge.setServerUrl(input.value);
+        if (!result.ok) setMessage(result.message);
+      } catch (err) {
+        setMessage(err?.message || "Could not connect to that workspace.");
+      } finally {
+        connect.disabled = false;
+      }
     };
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") connect.click();

@@ -218,10 +218,17 @@ function maybeShowOnboarding() {
   const key = `fryday_onboarding_v1_${currentUser.id}`;
   try {
     if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
   } catch {
     return;
   }
+  const complete = () => {
+    try {
+      localStorage.setItem(key, "1");
+    } catch {
+      // storage unavailable: the tour may reappear next time
+    }
+    closeModal();
+  };
   const isAdmin = ["super_admin", "project_manager"].includes(currentUser.role);
   const steps = [
     {
@@ -270,14 +277,14 @@ function maybeShowOnboarding() {
         </div>
       </div>`
     );
-    document.getElementById("onb-skip").onclick = () => closeModal();
+    document.getElementById("onb-skip").onclick = complete;
     document.getElementById("onb-back")?.addEventListener("click", () => {
       index -= 1;
       render();
     });
     document.getElementById("onb-next").onclick = () => {
       if (index === steps.length - 1) {
-        closeModal();
+        complete();
         return;
       }
       index += 1;
@@ -349,7 +356,7 @@ function renderQuickBar() {
   bar.querySelectorAll("button").forEach((btn) => {
     btn.onclick = () => {
       const id = btn.dataset.quick;
-      if (id === "search") openCommandPalette(navigate);
+      if (id === "search") openCommandPalette(navigate, currentUser);
       else if (id === "alerts") openNotifications();
       else navigate(id);
     };
@@ -368,6 +375,8 @@ export async function navigate(viewId, params = {}) {
 
   currentView = viewId;
   buildSidebar();
+  window.scrollTo({ top: 0, left: 0 });
+  document.querySelector(".main-area")?.scrollTo?.({ top: 0, left: 0 });
 
   const [title, subtitle, renderer] = meta;
   $("#pt").textContent = title;
@@ -427,11 +436,19 @@ async function openNotifications() {
         }
       </div>`
     );
-    $("#notif-mark-all")?.addEventListener("click", async () => {
-      const res = await apiFetch("/api/notifications/read-all", { method: "POST" });
-      refreshNotificationsCount();
-      closeModal();
-      toast(res?.queued ? "Notifications marked read offline and will sync later." : "Notifications marked read.", res?.queued ? "wr" : "ok");
+    $("#notif-mark-all")?.addEventListener("click", async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("/api/notifications/read-all", { method: "POST" });
+        refreshNotificationsCount();
+        closeModal();
+        toast(res?.queued ? "Notifications marked read offline and will sync later." : "Notifications marked read.", res?.queued ? "wr" : "ok");
+      } catch (err) {
+        toast(err.message, "er");
+      } finally {
+        btn.disabled = false;
+      }
     });
   } catch (err) {
     toast(err.message, "er");
@@ -1110,11 +1127,13 @@ function bindGlobalEvents() {
   };
 
   $("#btn-notifications").onclick = openNotifications;
-  $("#btn-search")?.addEventListener("click", () => openCommandPalette(navigate));
+  $("#btn-search")?.addEventListener("click", () => openCommandPalette(navigate, currentUser));
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      // Never replace an open form/modal with the palette.
+      if (document.getElementById("modal-backdrop")?.classList.contains("on")) return;
       event.preventDefault();
-      openCommandPalette(navigate);
+      openCommandPalette(navigate, currentUser);
     }
   });
 

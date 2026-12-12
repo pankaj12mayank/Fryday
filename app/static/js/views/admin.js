@@ -851,10 +851,12 @@ export async function renderSmartAssistView(container, { navigate }) {
     loadErr = err.message;
   }
 
-  const s = cockpit?.summary || {};
-  const missingEods = cockpit?.missing_eod || [];
-  const openBlockers = cockpit?.open_blockers || [];
-  const lateList = cockpit?.late_or_absent || [];
+  const exceptions = cockpit?.exceptions || {};
+  const missingEods = exceptions.missing_eod || [];
+  const openBlockers = exceptions.new_blockers || [];
+  const lateList = exceptions.hrms_attendance_discrepancies || [];
+  const delayedTasks = exceptions.tasks_delayed || [];
+  const escalations = exceptions.unresolved_escalations || [];
 
   container.innerHTML = `
     <div class="alert alert-wr mb">
@@ -862,10 +864,10 @@ export async function renderSmartAssistView(container, { navigate }) {
     </div>
     ${loadErr ? errorState(loadErr) : ""}
     <div class="grid">
-      <div class="glass tilt"><div class="mu" style="font-size:12px">Active Exceptions</div><div class="kv" data-v="${(s.missing_eod_count || 0) + (s.open_blockers_count || 0) + (s.late_or_absent_count || 0)}">0</div></div>
-      <div class="glass tilt"><div class="mu" style="font-size:12px">Missing EODs</div><div class="kv" data-v="${s.missing_eod_count || 0}">0</div></div>
-      <div class="glass tilt"><div class="mu" style="font-size:12px">Open Blockers</div><div class="kv" data-v="${s.open_blockers_count || 0}">0</div></div>
-      <div class="glass tilt"><div class="mu" style="font-size:12px">Late / Absent</div><div class="kv" data-v="${s.late_or_absent_count || 0}">0</div></div>
+      <div class="glass tilt"><div class="mu" style="font-size:12px">Active Exceptions</div><div class="kv" data-v="${missingEods.length + openBlockers.length + lateList.length + delayedTasks.length + escalations.length}">0</div></div>
+      <div class="glass tilt"><div class="mu" style="font-size:12px">Missing EODs</div><div class="kv" data-v="${missingEods.length}">0</div></div>
+      <div class="glass tilt"><div class="mu" style="font-size:12px">Open Blockers</div><div class="kv" data-v="${openBlockers.length}">0</div></div>
+      <div class="glass tilt"><div class="mu" style="font-size:12px">Late / Absent</div><div class="kv" data-v="${lateList.length}">0</div></div>
     </div>
     <div class="grid-2">
       <div class="glass card-pad">
@@ -875,15 +877,15 @@ export async function renderSmartAssistView(container, { navigate }) {
         </div>
         <div class="ev-box">
           <strong>Missing EOD Follow-ups (${missingEods.length}):</strong>
-          <div class="mu" style="font-size:12.5px">${missingEods.length ? missingEods.slice(0, 5).map((x) => esc(x.employee_name)).join(", ") : "All present members submitted EOD."}</div>
+          <div class="mu" style="font-size:12.5px">${missingEods.length ? missingEods.slice(0, 5).map((x) => esc(x.employee_name || x.full_name || x.message || "Record")).join(", ") : "All present members submitted EOD."}</div>
         </div>
         <div class="ev-box pm-b">
           <strong>Open Blockers (${openBlockers.length}):</strong>
-          <div class="mu" style="font-size:12.5px">${openBlockers.length ? openBlockers.slice(0, 5).map((x) => `${esc(x.employee_name)}: ${esc(x.title)}`).join(" | ") : "No open sprint blockers."}</div>
+          <div class="mu" style="font-size:12.5px">${openBlockers.length ? openBlockers.slice(0, 5).map((x) => `${esc(x.employee_name || x.raw_author || "Member")}: ${esc(x.title || x.description || "Blocker")}`).join(" | ") : "No open sprint blockers."}</div>
         </div>
         <div class="ev-box hr-b">
           <strong>Attendance Punctuality Flags (${lateList.length}):</strong>
-          <div class="mu" style="font-size:12.5px">${lateList.length ? lateList.slice(0, 5).map((x) => `${esc(x.employee_name)} (${esc(x.status)})`).join(", ") : "Zero late or absent exceptions."}</div>
+          <div class="mu" style="font-size:12.5px">${lateList.length ? lateList.slice(0, 5).map((x) => `${esc(x.employee_name || x.raw_author || "Member")} (${esc(x.status || x.reason || "flag")})`).join(", ") : "Zero late or absent exceptions."}</div>
         </div>
         <button type="button" class="btn pri btn-sm" id="sa-open-cockpit">Resolve in Daily Cockpit →</button>
       </div>

@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, session, shell } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -22,6 +22,7 @@ const LOCAL_URLS = [
 
 let mainWindow = null;
 let serverUrl = null;
+let intendedUrl = null;
 let lastDiscovery = { url: null, candidates: [], at: null };
 let saveStateTimer = null;
 let connectivityTimer = null;
@@ -125,9 +126,12 @@ async function probe(url) {
 
 function lanUrls() {
   if (!serverUrl || !isLocalUrl(serverUrl)) return [];
+  let scheme = "http";
   let port = "";
   try {
-    port = new URL(serverUrl).port ? `:${new URL(serverUrl).port}` : "";
+    const parsed = new URL(serverUrl);
+    scheme = parsed.protocol.replace(":", "") || "http";
+    port = parsed.port ? `:${parsed.port}` : "";
   } catch {
     return [];
   }
@@ -150,7 +154,7 @@ function lanUrls() {
     }
   }
   const pool = real.length ? real : all;
-  return [...new Set(pool)].sort((a, b) => rank(a) - rank(b)).map((ip) => `http://${ip}${port || ":8080"}`);
+  return [...new Set(pool)].sort((a, b) => rank(a) - rank(b)).map((ip) => `${scheme}://${ip}${port}`);
 }
 
 function qrSvg(text) {
@@ -193,8 +197,28 @@ function showSetup() {
 
 function showWorkspace() {
   if (!mainWindow || !serverUrl) return;
+  // Only this explicitly chosen URL is ever persisted; redirect targets are not.
+  intendedUrl = serverUrl;
   mainWindow.loadURL(serverUrl);
   mainWindow.setTitle("Fryday");
+}
+
+function isTrustedSender(event) {
+  try {
+    const frameUrl = event.senderFrame?.url || "";
+    if (frameUrl.startsWith("file:")) return frameUrl.includes("offline.html");
+    if (!serverUrl) return false;
+    return new URL(frameUrl).origin === new URL(serverUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+function trustedHandler(handler) {
+  return (event, ...args) => {
+    if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender.");
+    return handler(event, ...args);
+  };
 }
 
 function windowStatePath() {
@@ -349,11 +373,25 @@ function buildMenu() {
 
 function createWindow() {
   const state = readWindowState();
+  const width = Math.max(1024, Number(state.width) || 1440);
+  const height = Math.max(700, Number(state.height) || 920);
+  let x = Number.isFinite(state.x) ? state.x : undefined;
+  let y = Number.isFinite(state.y) ? state.y : undefined;
+  if (x !== undefined && y !== undefined) {
+    // A monitor may have been disconnected since the bounds were saved.
+    const visible = screen.getAllDisplays().some(({ workArea }) => {
+      return x + width > workArea.x + 80 && x < workArea.x + workArea.width - 80 && y + height > workArea.y + 80 && y < workArea.y + workArea.height - 80;
+    });
+    if (!visible) {
+      x = undefined;
+      y = undefined;
+    }
+  }
   mainWindow = new BrowserWindow({
-    width: Number(state.width) || 1440,
-    height: Number(state.height) || 920,
-    x: Number.isFinite(state.x) ? state.x : undefined,
-    y: Number.isFinite(state.y) ? state.y : undefined,
+    width,
+    height,
+    x,
+    y,
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: "#0f1115",
@@ -383,20 +421,17 @@ function createWindow() {
     if (url.startsWith("http:") || url.startsWith("https:")) shell.openExternal(url);
     return { action: "deny" };
   });
-  mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!sameServerOrigin(url)) {
-      event.preventDefault();
-      if (url.startsWith("http:") || url.startsWith("https:")) shell.openExternal(url);
-    }
-  });
+  const guardNavigation = (event, url) => {
+    if (sameServerOrigin(url)) return;
+    event.preventDefault();
+    if (url.startsWith("http:") || url.startsWith("https:")) shell.openExternal(url);
+  };
+  mainWindow.webContents.on("will-navigate", guardNavigation);
+  // Server-side redirects bypass will-navigate; keep the workspace pinned.
+  mainWindow.webContents.on("will-redirect", guardNavigation);
   mainWindow.webContents.on("did-finish-load", () => {
     const current = mainWindow ? mainWindow.webContents.getURL() : "";
     if (/^https?:/i.test(current)) {
-      try {
-        saveServerUrl(new URL(current).origin);
-      } catch {
-        // ignore malformed current URL
-      }
       startConnectivityWatch();
       setTimeout(() => checkForUpdate(false), 10000);
     }
@@ -464,50 +499,71 @@ if (!gotSingleInstanceLock) {
   });
 }
 
-ipcMain.handle("fryday:workspace-state", () => ({
-  current: serverUrl,
-  saved: storedUrl(),
-  baked: bundledUrl(),
-  candidates: candidateUrls(),
-  reachable: Boolean(lastDiscovery.url),
-  ...addressInfo(),
-}));
+ipcMain.handle(
+  "fryday:workspace-state",
+  trustedHandler(() => ({
+    current: serverUrl,
+    saved: storedUrl(),
+    baked: bundledUrl(),
+    candidates: candidateUrls(),
+    reachable: Boolean(lastDiscovery.url),
+    ...addressInfo(),
+  })),
+);
 
-ipcMain.handle("fryday:discover", async () => {
-  const result = await findWorkspace();
-  if (result.url) saveServerUrl(result.url);
-  return result;
-});
+ipcMain.handle(
+  "fryday:discover",
+  trustedHandler(async () => {
+    const result = await findWorkspace();
+    if (result.url) saveServerUrl(result.url);
+    return result;
+  }),
+);
 
-ipcMain.handle("fryday:open", () => {
-  showWorkspace();
-  return true;
-});
+ipcMain.handle(
+  "fryday:open",
+  trustedHandler(() => {
+    showWorkspace();
+    return true;
+  }),
+);
 
-ipcMain.handle("fryday:copy-address", () => {
-  if (!serverUrl) return false;
-  clipboard.writeText(serverUrl);
-  return true;
-});
+ipcMain.handle(
+  "fryday:copy-address",
+  trustedHandler(() => {
+    if (!serverUrl) return false;
+    clipboard.writeText(serverUrl);
+    return true;
+  }),
+);
 
-ipcMain.handle("fryday:set-server", async (_event, url) => {
-  const clean = normalizeUrl(url);
-  if (!clean) return { ok: false, message: "Enter a valid http(s) workspace address." };
-  if (!(await probe(clean))) {
-    return {
-      ok: false,
-      message: `Could not reach ${clean}. Check the address and that the workspace server is running.`,
-    };
-  }
-  saveServerUrl(clean);
-  showWorkspace();
-  return { ok: true };
-});
+ipcMain.handle(
+  "fryday:set-server",
+  trustedHandler(async (_event, url) => {
+    const clean = normalizeUrl(url);
+    if (!clean) return { ok: false, message: "Enter a valid http(s) workspace address." };
+    if (!(await probe(clean))) {
+      return {
+        ok: false,
+        message: `Could not reach ${clean}. Check the address and that the workspace server is running.`,
+      };
+    }
+    saveServerUrl(clean);
+    showWorkspace();
+    return { ok: true };
+  }),
+);
 
-ipcMain.handle("fryday:reload", () => {
-  showWorkspace();
-});
+ipcMain.handle(
+  "fryday:reload",
+  trustedHandler(() => {
+    showWorkspace();
+  }),
+);
 
-ipcMain.handle("fryday:quit", () => {
-  app.quit();
-});
+ipcMain.handle(
+  "fryday:quit",
+  trustedHandler(() => {
+    app.quit();
+  }),
+);

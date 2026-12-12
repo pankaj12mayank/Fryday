@@ -61,25 +61,21 @@ function currentUserIdentity() {
 }
 
 // Queue entries are owner-scoped so one signed-in user can never replay another
-// user's pending writes after switching accounts on the same device.
-{
-  const raw = readQueue();
-  const owned = raw.filter((item) => item && item.owner_id);
-  if (owned.length !== raw.length) {
-    try {
-      localStorage.setItem(QUEUE_KEY, JSON.stringify(owned));
-    } catch {
-      // ignore storage failures
-    }
-  }
-}
+// user's pending writes after switching accounts on the same device. Legacy
+// entries without an owner are kept (never deleted) and simply skipped.
 
 function writeQueue(items) {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(items.slice(0, MAX_QUEUE)));
+    return true;
   } catch {
-    // Storage full / private mode: fail silently, the request already failed.
+    // Storage full / private mode: report failure so the UI does not claim success.
+    return false;
   }
+}
+
+function removeFromQueue(id) {
+  writeQueue(readQueue().filter((item) => item.id !== id));
 }
 
 export function getQueuedCount() {
@@ -101,13 +97,16 @@ export function enqueueMutation({ path, method, body, headers }) {
     headers: { "Content-Type": "application/json", ...(headers || {}) },
     created_at: new Date().toISOString(),
   };
-  // Collapse exact duplicates queued by a double click.
-  if (queue.some((q) => q.path === item.path && q.method === item.method && q.body === item.body)) {
+  // Collapse exact duplicates queued by a double click (same owner only).
+  if (queue.some((q) => q.owner_id === owner && q.path === item.path && q.method === item.method && q.body === item.body)) {
     return item;
   }
+  if (queue.length >= MAX_QUEUE) {
+    // Never pretend a change was saved when the queue is full.
+    return null;
+  }
   queue.push(item);
-  writeQueue(queue);
-  return item;
+  return writeQueue(queue) ? item : null;
 }
 
 function currentToken() {
@@ -138,11 +137,12 @@ export async function flushQueue() {
   let synced = 0;
   let failed = 0;
   try {
-    let queue = readQueue();
-    while (queue.length) {
-      const index = queue.findIndex((entry) => entry.owner_id === owner);
-      if (index === -1) break;
-      const item = queue[index];
+    // Re-read the queue each round so a mutation enqueued during the network
+    // await is never overwritten by a stale copy.
+    for (;;) {
+      const queue = readQueue();
+      const item = queue.find((entry) => entry.owner_id === owner);
+      if (!item) break;
       const headers = { ...(item.headers || {}) };
       headers.Authorization = `Bearer ${currentToken()}`;
       const csrf = currentCsrf();
@@ -156,17 +156,19 @@ export async function flushQueue() {
         });
         if (res.ok) {
           synced += 1;
-          queue.splice(index, 1);
-          writeQueue(queue);
+          removeFromQueue(item.id);
           continue;
         }
-        if (res.status === 401 || res.status >= 500) {
+        if (res.status === 401) {
+          // Session expired: stop, keep the queue and ask the app to re-auth.
+          window.dispatchEvent(new CustomEvent("fryday:unauthorized"));
           break;
         }
-        // 403/400/404/409/422: the server rejected this payload permanently.
+        const retryable = res.status === 408 || res.status === 425 || res.status === 429 || res.status >= 500;
+        if (retryable) break;
+        // Other 4xx: the server rejected this payload permanently.
         failed += 1;
-        queue.splice(index, 1);
-        writeQueue(queue);
+        removeFromQueue(item.id);
       } catch {
         break;
       }

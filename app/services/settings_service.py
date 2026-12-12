@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password
-from app.core.secrets import encrypt_secret, decrypt_secret, mask_secret
+from app.core.secrets import SECRET_MASK, encrypt_secret, decrypt_secret
 from app.models.operations import HrPerformanceCriterion, PmoPerformanceCriterion
 from app.models.system import SystemSetting
 from app.models.user import User
@@ -683,7 +683,9 @@ def ensure_defaults(db: Session) -> None:
             password_hash=hash_password(cfg.INITIAL_ADMIN_PASSWORD),
             role="super_admin",
             is_active=True,
-            must_change_password=cfg.INITIAL_ADMIN_PASSWORD == "Admin@12345!",
+            # A bootstrap password came from configuration or a default; always
+            # force the operator to choose their own on first sign-in.
+            must_change_password=True,
         )
         db.add(admin)
 
@@ -771,14 +773,14 @@ def mask_secret_values(settings_map: dict[str, str | dict] | list) -> dict[str, 
                 item = dict(r)
                 key = item.get("key")
                 if key in secret_keys and item.get("value"):
-                    item["value"] = mask_secret(item["value"], show_chars=0)
+                    item["value"] = SECRET_MASK
                 result.append(item)
             else:
                 key = getattr(r, "key", None)
                 value = getattr(r, "value", "")
                 result.append({
                     "key": key,
-                    "value": mask_secret(value, show_chars=0) if (key in secret_keys and value) else value,
+                    "value": SECRET_MASK if (key in secret_keys and value) else value,
                     "value_type": getattr(r, "value_type", "string"),
                     "category": getattr(r, "category", "general"),
                     "description": getattr(r, "description", None),
@@ -797,7 +799,7 @@ def mask_secret_values(settings_map: dict[str, str | dict] | list) -> dict[str, 
     result_dict: dict[str, str | dict] = {}
     for k, v in settings_map.items():
         if k in secret_keys and isinstance(v, str):
-            result_dict[k] = mask_secret(v, show_chars=0)
+            result_dict[k] = SECRET_MASK
         else:
             result_dict[k] = v
     return result_dict
@@ -971,33 +973,40 @@ def validate_settings_update(settings_map: dict[str, str]) -> list[str]:
     if round(pmo_scrum + pmo_eod + pmo_del, 2) != 100.0:
         errors.append("PMO Scrum, EOD, and Delivery weights must sum to exactly 100.")
 
+    def int_setting(key: str, default: int) -> int:
+        """Integer setting that never raises on a decimal like '90.5'."""
+        number = float(settings_map.get(key, str(default)))
+        if number != int(number):
+            errors.append(f"{key} must be a whole number.")
+        return int(number)
+
     # 4. Auto-approval threshold bounds
-    aa_threshold = int(settings_map.get("auto_approve_threshold", "90"))
+    aa_threshold = int_setting("auto_approve_threshold", 90)
     if aa_threshold < 0 or aa_threshold > 100:
         errors.append("Auto-approval threshold must be between 0 and 100.")
 
     # 5. Session timeout must be positive
-    session_timeout = int(settings_map.get("session_timeout_minutes", "480"))
+    session_timeout = int_setting("session_timeout_minutes", 480)
     if session_timeout <= 0:
         errors.append("Session timeout must be a positive number of minutes.")
 
     # 6. Password minimum length
-    pwd_min = int(settings_map.get("password_min_length", "8"))
+    pwd_min = int_setting("password_min_length", 8)
     if pwd_min < 1 or pwd_min > 64:
         errors.append("Password minimum length must be between 1 and 64.")
 
     # 7. Max login attempts must be positive
-    max_attempts = int(settings_map.get("max_login_attempts", "5"))
+    max_attempts = int_setting("max_login_attempts", 5)
     if max_attempts < 1:
         errors.append("Max login attempts must be at least 1.")
 
     # 7b. Lockout duration bounds
-    lockout = int(settings_map.get("lockout_duration_minutes", "15"))
+    lockout = int_setting("lockout_duration_minutes", 15)
     if lockout < 1 or lockout > 1440:
         errors.append("Lockout duration must be between 1 and 1440 minutes.")
 
     # 8. Backup retention days must be positive
-    retention = int(settings_map.get("backup_retention_days", "30"))
+    retention = int_setting("backup_retention_days", 30)
     if retention < 1:
         errors.append("Backup retention days must be at least 1.")
 

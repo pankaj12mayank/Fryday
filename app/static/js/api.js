@@ -41,6 +41,12 @@ export function clearAuthSession() {
   localStorage.removeItem("teampulse_token");
   localStorage.removeItem("teampulse_user");
   localStorage.removeItem("teampulse_csrf");
+  // Do not leave cached HR/PMO API responses on a shared machine after sign-out.
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: "fryday:purge-api-cache" });
+  } catch {
+    // service worker unavailable
+  }
 }
 
 async function handleResponse(res) {
@@ -103,7 +109,9 @@ export async function apiFetch(path, options = {}) {
     );
     offlineErr.cause = err;
     offlineErr.offline = true;
-    if (!navigator.onLine && isQueueableMutation(path, method, isFormData)) {
+    // A network failure means the server was not reached, regardless of what
+    // navigator.onLine says (it is always true in the desktop shell).
+    if (isQueueableMutation(path, method, isFormData)) {
       const item = enqueueMutation({ path, method, body, headers: { "Content-Type": "application/json" } });
       if (item) {
         window.dispatchEvent(new CustomEvent("fryday:offline-queued", { detail: { item } }));

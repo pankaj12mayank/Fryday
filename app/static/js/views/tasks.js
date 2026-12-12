@@ -135,7 +135,8 @@ export async function renderTasksView(container, { user }) {
           toast(res?.queued ? "Task saved offline and will sync later." : "Task created.", res?.queued ? "wr" : "ok");
         }
         closeModal();
-        load();
+        // Reloading offline would replace the list with an error page.
+        if (!res?.queued) load();
       } catch (err) {
         toast(err.message, "er");
       }
@@ -363,7 +364,7 @@ export async function renderTasksView(container, { user }) {
             });
             toast(res?.queued ? "Progress saved offline and will sync later." : "Task updated.", res?.queued ? "wr" : "ok");
             closeModal();
-            load();
+            if (!res?.queued) load();
           } catch (err) {
             toast(err.message, "er");
           }
@@ -407,7 +408,7 @@ export async function renderTasksView(container, { user }) {
             });
             toast(res?.queued ? "Verification saved offline and will sync later." : "Verification recorded.", res?.queued ? "wr" : "ok");
             closeModal();
-            load();
+            if (!res?.queued) load();
           } catch (err) {
             toast(err.message, "er");
           }
@@ -424,7 +425,7 @@ export async function renderTasksView(container, { user }) {
             body: { status: "resolved", resolution_notes: "Resolved via Tasks & Blockers tracker" },
           });
           toast(res?.queued ? "Resolution saved offline and will sync later." : "Blocker resolved.", res?.queued ? "wr" : "ok");
-          load();
+          if (!res?.queued) load();
         } catch (err) {
           toast(err.message, "er");
         }

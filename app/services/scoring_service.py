@@ -446,6 +446,13 @@ def compute_daily_performance(
             )
             .first()
         )
+        if existing and (
+            existing.hr_approval_status == "approved" or existing.pmo_approval_status == "approved"
+        ):
+            # Signed-off records are immutable: never silently rescore values
+            # under an approval. Reviewers must explicitly reopen the record.
+            results.append(existing)
+            continue
         if existing:
             rec = existing
         else:
@@ -666,8 +673,29 @@ def generate_monthly_evaluations(
             )
             .first()
         )
+        if existing and existing.management_approval_status == "approved":
+            # Management sign-off is terminal; regeneration must never mutate it.
+            results.append(existing)
+            continue
         if existing:
             me = existing
+            # Regeneration explicitly reopens rejected gates (the API tells users
+            # to regenerate before retrying a rejected approval).
+            if me.hr_approval_status == "rejected":
+                me.hr_approval_status = "pending"
+                me.hr_reviewer_id = None
+                me.hr_approved_at = None
+                me.hr_remarks = None
+            if me.pmo_approval_status == "rejected":
+                me.pmo_approval_status = "pending"
+                me.pmo_reviewer_id = None
+                me.pmo_approved_at = None
+                me.pmo_remarks = None
+            if me.management_approval_status == "rejected":
+                me.management_approval_status = "pending"
+                me.management_reviewer_id = None
+                me.management_approved_at = None
+                me.management_remarks = None
         else:
             me = MonthlyEvaluation(employee_id=emp.id, period_month=period_month)
             db.add(me)
@@ -698,8 +726,12 @@ def generate_monthly_evaluations(
         me.overall_score = _clamp((me.hr_final_score * hr_weight + me.pmo_final_score * pmo_weight) / total_w)
         me.performance_band = _performance_band(me.overall_score)
 
-        # Status calculation
-        if me.hr_approval_status == "approved" and me.pmo_approval_status == "approved":
+        # Status calculation (management decision wins over the earlier gates)
+        if me.management_approval_status == "rejected":
+            me.status = "needs_revision"
+        elif me.management_approval_status == "approved":
+            me.status = "finalized"
+        elif me.hr_approval_status == "approved" and me.pmo_approval_status == "approved":
             me.status = "finalized"
         elif me.hr_approval_status == "approved":
             me.status = "hr_approved"

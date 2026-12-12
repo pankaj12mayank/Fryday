@@ -15,7 +15,7 @@ from app.core.audit import log_audit
 from app.core.database import get_db
 from app.core.scoping import ensure_employee_access, filter_employee_query, scoped_employee_ids
 from app.core.security import get_current_user, require_roles
-from app.core.upload_security import validate_uploaded_file
+from app.core.upload_security import read_upload_limited, validate_uploaded_file
 from app.models.employee import Employee
 from app.models.user import User
 from app.schemas.employee import EmployeeCreate, EmployeeOut, EmployeeUpdate
@@ -112,7 +112,7 @@ async def import_employees_excel(
     current_user: User = Depends(require_roles("super_admin", "hr")),
     db: Session = Depends(get_db),
 ):
-    raw = await file.read()
+    raw = await read_upload_limited(file)
     try:
         validate_uploaded_file(raw, file.filename, (".xlsx", ".xls"))
     except HTTPException as exc:

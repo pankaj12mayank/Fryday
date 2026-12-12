@@ -123,17 +123,49 @@ export function confirmBox(title, msg, onOk, danger = false) {
 }
 
 /* Generic Modal & Slide-Over Evidence Drawer */
+let lastFocusedElement = null;
+
 export function openModal(title, htmlContent) {
+  lastFocusedElement = document.activeElement;
   $("#modal-title").textContent = title;
   $("#modal-body").innerHTML = htmlContent;
   $("#modal-backdrop").classList.add("on");
+  setTimeout(() => {
+    const body = $("#modal-body");
+    const target = body?.querySelector("input, select, textarea, button, a[href]") || $("#modal-close");
+    target?.focus?.();
+  }, 0);
 }
 
 export function closeModal() {
   $("#modal-backdrop")?.classList.remove("on");
   const body = $("#modal-body");
   if (body) body.innerHTML = "";
+  if (lastFocusedElement && document.contains(lastFocusedElement)) {
+    lastFocusedElement.focus();
+  }
+  lastFocusedElement = null;
 }
+
+// Keep keyboard focus inside an open modal.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab") return;
+  const modal = document.getElementById("modal-backdrop");
+  if (!modal?.classList.contains("on")) return;
+  const focusables = [...modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+    (node) => !node.disabled && node.offsetParent !== null
+  );
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 export function openDrawer(title, htmlContent) {
   $("#drawer-title").textContent = title;

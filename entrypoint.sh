@@ -48,7 +48,7 @@ case "$ROLE" in
   app)
     run_migrations
     echo "Starting Fryday Uvicorn server..."
-    exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' "$@"
+    exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="${FORWARDED_ALLOW_IPS:-127.0.0.1}" "$@"
     ;;
   worker)
     echo "Starting Fryday worker..."

@@ -46,7 +46,13 @@ class Settings(BaseSettings):
     INITIAL_ADMIN_PASSWORD: str = "Admin@12345!"
 
     # Latest published Windows desktop build (bump together with native/desktop).
-    DESKTOP_APP_VERSION: str = "1.5.0"
+    DESKTOP_APP_VERSION: str = "1.6.0"
+
+    # Canonical public address used in emails (reset/invite links). When empty,
+    # the request Host is used (development only).
+    APP_BASE_URL: str = ""
+    # Per-IP limit for unauthenticated auth endpoints (per minute).
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 30
 
     model_config = SettingsConfigDict(
         env_file=".env",

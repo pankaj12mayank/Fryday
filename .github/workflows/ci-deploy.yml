@@ -76,6 +76,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Verify migrations (PostgreSQL)
+        env:
+          DATABASE_URL: postgresql+psycopg2://fryday:fryday_test@127.0.0.1:5432/fryday_test
+          RUN_MIGRATIONS: "false"
+          SCHEDULER_ENABLED: "false"
+        run: alembic upgrade head
+
       - name: Run tests (PostgreSQL)
         env:
           ENVIRONMENT: test
@@ -125,20 +132,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # `secrets` is not an allowed context in step-level `if` expressions;
+      # expose them as env first (env IS allowed there).
       - name: Deploy over SSH (optional)
-        if: ${{ secrets.DEPLOY_SSH_HOST != '' && secrets.DEPLOY_SSH_USER != '' && secrets.DEPLOY_SSH_KEY != '' && secrets.DEPLOY_PATH != '' }}
+        if: ${{ env.DEPLOY_SSH_HOST != '' && env.DEPLOY_SSH_USER != '' && env.DEPLOY_SSH_KEY != '' && env.DEPLOY_PATH != '' }}
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.DEPLOY_SSH_HOST }}
-          username: ${{ secrets.DEPLOY_SSH_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          host: ${{ env.DEPLOY_SSH_HOST }}
+          username: ${{ env.DEPLOY_SSH_USER }}
+          key: ${{ env.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || '22' }}
           script_stop: true
           script: |
             set -e
-            cd "${{ secrets.DEPLOY_PATH }}"
+            cd "${{ env.DEPLOY_PATH }}"
+            # Safety backup with the currently running version before updating.
+            docker compose exec -T worker python scripts/backup_db.py || echo "Pre-deploy backup skipped"
             git pull --ff-only
-            docker compose pull || true
-            docker compose up -d --build
+            docker compose up -d --build --wait --wait-timeout 180
             docker compose ps
             docker compose exec -T app curl -fsS http://127.0.0.1:8000/api/health

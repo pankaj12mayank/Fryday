@@ -64,7 +64,7 @@ def list_config_tabs(
 @router.get("/config-center/settings/{tab_id}")
 def get_tab_config(
     tab_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("super_admin", "project_manager", "hr")),
     db: Session = Depends(get_db),
 ):
     """Return settings for a specific Config Center tab (secrets masked)."""

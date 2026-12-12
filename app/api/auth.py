@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.core.audit import log_audit
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.rate_limit import check_rate_limit
+from app.core.scoping import ensure_employee_access
 from app.core.security import (
     ACCESS_COOKIE_NAME,
     CSRF_COOKIE_NAME,
@@ -25,6 +27,7 @@ from app.core.security import (
     get_current_user,
     hash_password,
     password_reset_fingerprint,
+    request_is_https,
     require_roles,
     verify_password,
 )
@@ -87,12 +90,7 @@ def _set_auth_cookies(
     max_age: int | None = None,
 ) -> None:
     settings = get_settings()
-    is_https = (
-        settings.SECURE_COOKIES
-        or settings.HTTPS_ENABLED
-        or request.url.scheme == "https"
-        or request.headers.get("x-forwarded-proto", "").lower() == "https"
-    )
+    is_https = request_is_https(request)
     cookie_max_age = max_age if max_age is not None else settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
@@ -192,8 +190,8 @@ def _guard_role_assignment(db: Session, current_user: User, role: str) -> None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can create Super Admin accounts.")
         if db.query(User.id).filter(User.role == "super_admin").first():
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A Super Admin already exists. Only one Super Admin account is allowed.")
-    if current_user.role == "project_manager" and role not in {"project_manager", "hr", "employee"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
+    if current_user.role == "project_manager" and role != "employee":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager can only create Employee accounts.")
 
 
 def _hash_invite_token(token: str) -> str:
@@ -279,6 +277,7 @@ def _complete_login(
 
 @router.post("/auth/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    check_rate_limit(request, "login")
     email = payload.email.lower().strip()
     user = db.query(User).filter(User.email == email).first()
     policy = get_security_policy(db)
@@ -406,6 +405,13 @@ def setup_admin(
     Only allowed while the workspace has no accounts at all, so it cannot be
     used to add another admin later.
     """
+    check_rate_limit(request, "setup", limit=5)
+    client_host = (request.client.host if request.client else "") or ""
+    if client_host not in {"127.0.0.1", "::1", "localhost", "testclient"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Workspace setup must be completed on the computer that hosts the workspace.",
+        )
     if db.query(User.id).first() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This workspace is already set up. Sign in instead.")
 
@@ -466,6 +472,7 @@ def two_factor_login(
     db: Session = Depends(get_db),
 ):
     """Complete a login that was paused for TOTP verification."""
+    check_rate_limit(request, "2fa")
     try:
         claims = decode_2fa_challenge_token(payload.challenge_token)
     except Exception as exc:  # noqa: BLE001 - invalid/expired challenge must be uniform
@@ -571,12 +578,7 @@ def two_factor_disable(
 def get_csrf_token(request: Request, response: Response, current_user: User = Depends(get_current_user)):
     csrf_token = getattr(request.state, "session_csrf", None) or generate_csrf_token()
     settings = get_settings()
-    is_https = (
-        settings.SECURE_COOKIES
-        or settings.HTTPS_ENABLED
-        or request.url.scheme == "https"
-        or request.headers.get("x-forwarded-proto", "").lower() == "https"
-    )
+    is_https = request_is_https(request)
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
@@ -622,7 +624,8 @@ def list_sessions(
     db: Session = Depends(get_db),
 ):
     q = db.query(UserSession)
-    if current_user.role == "employee":
+    # Cross-user session metadata (IP, user agent, JTI) is Super Admin only.
+    if current_user.role != "super_admin":
         q = q.filter(UserSession.user_id == current_user.id)
     rows = q.order_by(UserSession.created_at.desc()).limit(100).all()
     users = {u.id: u for u in db.query(User).all()}
@@ -656,7 +659,7 @@ def revoke_session(
     sess = db.query(UserSession).filter(UserSession.jti == jti).first()
     if not sess:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
-    if current_user.role not in ("super_admin", "project_manager") and sess.user_id != current_user.id:
+    if current_user.role != "super_admin" and sess.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot revoke another user's session.")
     sess.is_revoked = True
     log_audit(
@@ -707,13 +710,17 @@ def forgot_password(
     db: Session = Depends(get_db),
 ):
     """Email a single-use reset link. The response is always generic (no account enumeration)."""
+    check_rate_limit(request, "forgot")
     generic = {"message": "If an active account exists for this email, a reset link has been sent."}
     user = db.query(User).filter(User.email == payload.email, User.is_active.is_(True)).first()
     if not user:
         return generic
 
     token = create_password_reset_token(user)
-    base = str(request.base_url).rstrip("/")
+    settings = get_settings()
+    # Never build the reset link from the client-controlled Host header when a
+    # canonical address is configured.
+    base = (settings.APP_BASE_URL or "").rstrip("/") or str(request.base_url).rstrip("/")
     link = f"{base}/?reset={quote(token)}"
     html = (
         f"<p>Hello {user.full_name},</p>"
@@ -755,6 +762,7 @@ def reset_password(
     db: Session = Depends(get_db),
 ):
     """Consume a reset token, set the new password and revoke every session."""
+    check_rate_limit(request, "reset")
     data = decode_password_reset_token(payload.token)
     try:
         user_id = int(str(data.get("sub")))
@@ -797,6 +805,7 @@ def join_workspace(
     db: Session = Depends(get_db),
 ):
     """Accept an invite: set the member's own password and sign them in."""
+    check_rate_limit(request, "join", limit=10)
     user = _pending_invite(db, token)
     policy = get_security_policy(db)
     ensure_password_policy(payload.password, min_length=policy.password_min_length)
@@ -868,6 +877,9 @@ def create_user(
         emp = db.get(Employee, payload.employee_id)
         if not emp:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked employee not found.")
+        ensure_employee_access(db, current_user, emp.id)
+        if emp.user_id and emp.user_id != user.id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This employee profile is already linked to another account.")
         emp.user_id = user.id
 
     log_audit(
@@ -922,6 +934,9 @@ def invite_user(
         emp = db.get(Employee, payload.employee_id)
         if not emp:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked employee not found.")
+        ensure_employee_access(db, current_user, emp.id)
+        if emp.user_id and emp.user_id != user.id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This employee profile is already linked to another account.")
         emp.user_id = user.id
 
     log_audit(
@@ -956,6 +971,10 @@ def update_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
+    if current_user.role == "project_manager" and user.id != current_user.id and user.role != "employee":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager can only manage Employee accounts.")
+    if user.id == current_user.id and payload.role is not None and payload.role != user.role:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot change your own role.")
     if user.role == "super_admin" and current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can modify Super Admin accounts.")
     if user.id == current_user.id and payload.is_active is False:
@@ -965,15 +984,8 @@ def update_user(
     if payload.full_name is not None:
         user.full_name = payload.full_name.strip()
         changes["full_name"] = user.full_name
-    if payload.role is not None:
-        if payload.role not in VALID_ROLES:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role.")
-        if payload.role == "super_admin" and current_user.role != "super_admin":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can assign Super Admin role.")
-        if user.role == "super_admin" and current_user.role != "super_admin":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can modify Super Admin accounts.")
-        if current_user.role == "project_manager" and payload.role not in {"project_manager", "hr", "employee"}:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
+    if payload.role is not None and payload.role != user.role:
+        _guard_role_assignment(db, current_user, payload.role)
         user.role = payload.role
         changes["role"] = payload.role
     if payload.is_active is not None:
@@ -993,14 +1005,23 @@ def update_user(
 
     if payload.employee_id is not None:
         prev = db.query(Employee).filter(Employee.user_id == user.id).first()
-        if prev and prev.id != payload.employee_id:
-            prev.user_id = None
         if payload.employee_id > 0:
             emp = db.get(Employee, payload.employee_id)
             if not emp:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employee not found.")
+            ensure_employee_access(db, current_user, emp.id)
+            if emp.user_id and emp.user_id != user.id and current_user.role != "super_admin":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only Super Admin can relink an employee profile that belongs to another account.",
+                )
+            if prev and prev.id != emp.id:
+                prev.user_id = None
             emp.user_id = user.id
             changes["employee_id"] = payload.employee_id
+        elif prev:
+            prev.user_id = None
+            changes["employee_id"] = None
 
     log_audit(
         db,
@@ -1027,6 +1048,8 @@ def delete_user(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if current_user.role == "project_manager" and user.role != "employee":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager can only delete Employee accounts.")
     if user.role == "super_admin" and current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Super Admin can delete Super Admin accounts.")
     if user.id == current_user.id:

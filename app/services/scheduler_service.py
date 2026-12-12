@@ -86,17 +86,20 @@ def _register_default_handlers() -> None:
         return create_database_backup(db, encrypt=True, upload_s3=True, prune=True)
 
     def _run_daily_pulse(db: Session) -> dict:
+        from app.services.business_day_service import today_in_org_timezone
         from app.services.scoring_service import compute_daily_performance
-        today = datetime.now(timezone.utc).date()
+        from app.services.settings_service import get_settings_map
+        today = today_in_org_timezone(get_settings_map(db))
         records = compute_daily_performance(db, today)
         return {"processed": len(records), "target_date": str(today)}
 
     def _run_morning_digest(db: Session) -> dict:
+        from app.services.business_day_service import today_in_org_timezone
         from app.services.dashboard_service import get_overview_dashboard
         from app.services.email_service import send_template_email
         from app.services.settings_service import get_settings_map
-        today = datetime.now(timezone.utc).date()
         settings_map = get_settings_map(db)
+        today = today_in_org_timezone(settings_map)
         enabled = str(settings_map.get("notification_email_enabled", "true")).lower() in {"1", "true", "yes", "on"}
         if not enabled:
             return {"message": "Morning digest skipped: email notifications disabled.", "sent": 0}
@@ -129,17 +132,27 @@ def _register_default_handlers() -> None:
 
         return send_weekly_digests(db)
 
+    def _run_monthly_generation(db: Session) -> dict:
+        from app.services.business_day_service import today_in_org_timezone
+        from app.services.scoring_service import generate_monthly_evaluations
+        from app.services.settings_service import get_settings_map
+        today = today_in_org_timezone(get_settings_map(db))
+        period_month = f"{today.year:04d}-{today.month:02d}"
+        rows = generate_monthly_evaluations(db, period_month)
+        return {"period_month": period_month, "generated": len(rows)}
+
     register_job_handler("nightly_backup", _run_nightly_backup)
     register_job_handler("daily_pulse", _run_daily_pulse)
     register_job_handler("morning_digest", _run_morning_digest)
     register_job_handler("challenge_refresh", _run_challenge_refresh)
     register_job_handler("challenge_weekly_digest", _run_challenge_weekly_digest)
+    register_job_handler("monthly_generation", _run_monthly_generation)
 
 
 _register_default_handlers()
 
 
-def _cron_to_trigger(cron: str) -> CronTrigger | None:
+def _cron_to_trigger(cron: str, timezone_name: str | None = None) -> CronTrigger | None:
     """Convert a simple APScheduler cron expression (e.g. ``0 18 * * *``) into a CronTrigger."""
     parts = [part.strip() for part in (cron or "").split() if part.strip()]
     if len(parts) < 2:
@@ -153,15 +166,44 @@ def _cron_to_trigger(cron: str) -> CronTrigger | None:
     month_of_year = parts[3] if len(parts) > 3 else "*"
     day_of_week = parts[4] if len(parts) > 4 else "*"
     year = parts[5] if len(parts) > 5 else "*"
-    return CronTrigger(minute=minute, hour=hour, day=day_of_month, month=month_of_year, day_of_week=day_of_week, year=year)
+    from zoneinfo import ZoneInfo
+
+    trigger_tz = ZoneInfo(timezone_name or "UTC")
+    return CronTrigger(
+        minute=minute,
+        hour=hour,
+        day=day_of_month,
+        month=month_of_year,
+        day_of_week=day_of_week,
+        year=year,
+        timezone=trigger_tz,
+    )
+
+
+def validate_cron(cron: str) -> bool:
+    """True when the cron expression is supported by the scheduler."""
+    return _cron_to_trigger(cron) is not None
 
 
 def _scheduled_job_fn(job_name: str) -> Callable[[], None]:
     """Build a no-argument APScheduler job function that executes a named job via its DB schedule."""
 
     def _run() -> None:
+        import zlib
+
+        from sqlalchemy import text
+
         db = SessionLocal()
+        lock_key: int | None = None
+        locked = False
         try:
+            # One runner per job even when several schedulers are alive
+            # (app + worker, or scaled workers) on PostgreSQL.
+            if db.get_bind() is not None and db.get_bind().dialect.name == "postgresql":
+                lock_key = 800_000 + (zlib.crc32(job_name.encode("utf-8")) % 100_000)
+                locked = bool(db.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": lock_key}).scalar())
+                if not locked:
+                    return
             job = db.query(ScheduledJob).filter(ScheduledJob.name == job_name).first()
             job_type = job.job_type if job else job_name
             run_job(
@@ -172,6 +214,12 @@ def _scheduled_job_fn(job_name: str) -> Callable[[], None]:
                 handler=get_job_handler(job_type),
             )
         finally:
+            if locked and lock_key is not None:
+                try:
+                    db.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": lock_key})
+                    db.commit()
+                except Exception:  # noqa: BLE001 - unlock best effort
+                    db.rollback()
             db.close()
 
     return _run
@@ -179,11 +227,15 @@ def _scheduled_job_fn(job_name: str) -> Callable[[], None]:
 
 def sync_scheduler_jobs(scheduler: BackgroundScheduler, db: Session) -> list[str]:
     """Add or refresh APScheduler jobs from the enabled ScheduledJob rows persisted in the database."""
+    from app.services.business_day_service import get_org_timezone
+    from app.services.settings_service import get_settings_map
+
+    timezone_name = get_org_timezone(get_settings_map(db)).key
     added: list[str] = []
     for job in db.query(ScheduledJob).order_by(ScheduledJob.name).all():
         if not job.enabled:
             continue
-        trigger = _cron_to_trigger(job.schedule_cron)
+        trigger = _cron_to_trigger(job.schedule_cron, timezone_name)
         if trigger is None:
             continue
         scheduler.add_job(
@@ -319,8 +371,12 @@ def run_job(
     handler: JobHandler | None = None,
 ) -> dict:
     """Execute a job once, honouring idempotent skip for repeated scheduled runs of the same day."""
+    from app.services.business_day_service import today_in_org_timezone
+    from app.services.settings_service import get_settings_map
+
     job = db.query(ScheduledJob).filter(ScheduledJob.name == job_name).first()
-    run_day: date = date.fromisoformat(job.run_day_of_month) if job and job.run_day_of_month else date.today()
+    # run_day_of_month is display metadata (a day number), not an ISO date.
+    run_day: date = today_in_org_timezone(get_settings_map(db))
     last_run_at = job.last_run_at if job else None
     last_run_status = job.last_run_status if job else None
 

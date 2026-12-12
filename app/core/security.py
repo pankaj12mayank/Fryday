@@ -64,6 +64,10 @@ def password_policy_violations(password: str, min_length: int = MIN_PASSWORD_LEN
         issues.append("Password must include at least one lowercase letter.")
     if not any(c.isdigit() for c in password):
         issues.append("Password must include at least one number.")
+    # bcrypt only uses the first 72 bytes; reject longer inputs instead of
+    # silently ignoring the rest of a passphrase.
+    if len(password.encode("utf-8")) > 72:
+        issues.append("Password must be at most 72 bytes.")
     return issues
 
 
@@ -95,18 +99,22 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _secure_cookie_enabled(request: Request | None = None) -> bool:
+def request_is_https(request: Request | None = None) -> bool:
+    """Whether this request is HTTPS, trusting forwarded headers only when configured."""
     settings = get_settings()
-    if settings.SECURE_COOKIES:
+    if settings.SECURE_COOKIES or settings.HTTPS_ENABLED:
         return True
-    if settings.HTTPS_ENABLED:
+    if request is None:
+        return False
+    if request.url.scheme == "https":
         return True
-    if request is not None:
-        if request.url.scheme == "https":
-            return True
-        if request.headers.get("x-forwarded-proto", "").lower() == "https":
-            return True
+    if settings.TRUST_PROXY_HEADERS and request.headers.get("x-forwarded-proto", "").lower() == "https":
+        return True
     return False
+
+
+def _secure_cookie_enabled(request: Request | None = None) -> bool:
+    return request_is_https(request)
 
 
 def set_auth_cookies(response: Response, token: Token, request: Request | None = None) -> None:
@@ -296,8 +304,16 @@ def revoke_session(db: Session, jti: str, user: User | None = None) -> bool:
 
 
 def _decode_token(token: str) -> dict:
+    """Decode an access token only.
+
+    Password-reset and 2FA challenge tokens are signed with the same key, so the
+    token type must be checked here or they would authenticate as the user.
+    """
     settings = get_settings()
-    return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+    if payload.get("type") != "access":
+        raise jwt.InvalidTokenError("Not an access token.")
+    return payload
 
 
 def _resolve_user_from_payload(db: Session, payload: dict) -> tuple[User, UserSession | None]:
@@ -316,17 +332,24 @@ def _resolve_user_from_payload(db: Session, payload: dict) -> tuple[User, UserSe
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive or missing user.")
 
-    # Enforce server-side session revocation (if session exists)
+    # Enforce server-side session tracking/revocation. Fail closed: a token
+    # without a matching tracked session (e.g. a 2FA challenge or reset token)
+    # must never authenticate.
     sess = _session_from_token(db, payload)
-    if sess is not None:
-        now = utcnow()
-        if sess.is_revoked:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session has been revoked.")
-        if sess.expires_at and sess.expires_at.replace(tzinfo=UTC) < now:
-            sess.is_revoked = True
-            setattr(sess, 'revoked_at', now)
-            db.commit()
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired.")
+    if sess is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session is no longer valid. Sign in again.",
+        )
+    now = utcnow()
+    if sess.is_revoked:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session has been revoked.")
+    if sess.expires_at and sess.expires_at.replace(tzinfo=UTC) < now:
+        sess.is_revoked = True
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired.")
+    # Throttle the write: updating this row on every request amplifies load.
+    if not sess.last_seen_at or (now - sess.last_seen_at.replace(tzinfo=UTC)).total_seconds() > 120:
         sess.last_seen_at = now
         db.commit()
 

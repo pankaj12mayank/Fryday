@@ -14,12 +14,14 @@ if str(ROOT_DIR) not in sys.path:
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import Base, get_db  # noqa: E402
+from app.core.rate_limit import reset_rate_limits  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.services.settings_service import ensure_defaults  # noqa: E402
 
 
 @pytest.fixture()
 def test_env(tmp_path, monkeypatch):
+    reset_rate_limits()
     db_file = tmp_path / "test_Fryday.db"
     upload_dir = tmp_path / "uploads"
     backup_dir = tmp_path / "backups"
@@ -33,6 +35,8 @@ def test_env(tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_DIR", str(backup_dir))
     monkeypatch.setenv("INITIAL_ADMIN_EMAIL", "admin@teampulse.com")
     monkeypatch.setenv("INITIAL_ADMIN_PASSWORD", "Admin@12345!")
+    # Keep the auth rate limiter from leaking between tests (dedicated unit tests cover it).
+    monkeypatch.setenv("AUTH_RATE_LIMIT_PER_MINUTE", "1000")
 
     if test_db_url:
         db_url = test_db_url

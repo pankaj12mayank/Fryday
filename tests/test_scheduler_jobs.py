@@ -71,13 +71,13 @@ def test_scheduled_job_crud_and_role_permissions(test_env):
         == 403
     )
 
-    # Project Manager may manage schedules.
+    # Project Manager may read schedules but not change them.
     _create_user(SessionLocal, "pm_sched@co.com", "project_manager")
     pm_h = login_headers(client, "pm_sched@co.com", "Password1!")
     assert client.get("/api/schedules", headers=pm_h).status_code == 200
-    assert client.put("/api/schedules/daily_pulse", headers=pm_h, json={"enabled": False}).status_code == 200
-    assert client.delete("/api/schedules/daily_pulse", headers=pm_h).status_code == 200
-    assert client.post("/api/schedules/nightly_backup/run", headers=pm_h).status_code == 200
+    assert client.put("/api/schedules/daily_pulse", headers=pm_h, json={"enabled": False}).status_code == 403
+    assert client.delete("/api/schedules/daily_pulse", headers=pm_h).status_code == 403
+    assert client.post("/api/schedules/nightly_backup/run", headers=pm_h).status_code == 403
 
     # Employee role is valid again and can sign in; it is self-service only.
     _create_user(SessionLocal, "emp_sched@co.com", "employee")

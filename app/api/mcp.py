@@ -138,8 +138,11 @@ def create_token(
     target_user = db.get(User, payload.user_id)
     if not target_user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target user not found.")
-    if current_user.role == "project_manager" and target_user.role == "super_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PM cannot create token for super admin.")
+    if current_user.role == "project_manager" and target_user.id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Project Managers can only create MCP tokens for their own account.",
+        )
     row, raw = create_mcp_token(
         db,
         name=payload.name,

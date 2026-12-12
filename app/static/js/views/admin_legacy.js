@@ -892,9 +892,23 @@ curl -X POST -H "Authorization: Bearer fryday_mcp_..." -H "Content-Type: applica
           expires_in_days: Number(fd.get("expires_in_days") || 90),
           rate_limit_per_minute: Number(fd.get("rate_limit_per_minute") || 30),
         }}));
-        toast("MCP token created. Copy it now - shown once.", "ok");
-        const box = document.getElementById("mcp-new-token");
-        if (box) box.innerHTML = `<div class="alert alert-wr"><strong>New token (copy now):</strong><br/><code style="word-break:break-all">${esc(res.token)}</code></div>`;
+        // Show the one-time secret in a modal: re-rendering the view would
+        // destroy it before the admin can copy it.
+        openModal(
+          "MCP token created",
+          `<div class="form-stack">
+            <div class="alert alert-wr"><strong>Copy this token now - it is shown only once:</strong><br/><code style="word-break:break-all">${esc(res.token)}</code></div>
+            <button type="button" class="btn pri" id="mcp-copy-token">Copy token</button>
+          </div>`
+        );
+        document.getElementById("mcp-copy-token").onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(res.token);
+            toast("MCP token copied.", "ok");
+          } catch {
+            toast("Copy failed. Select the token and copy it manually.", "er");
+          }
+        };
         await load();
       } catch (err) { toast(err.message, "er"); }
     });

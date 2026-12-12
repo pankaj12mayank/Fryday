@@ -30,14 +30,25 @@ async function drawHub(container, ctx, { title, subtitle, tabs }) {
   const body = container.querySelector("#hub-body");
   const buttons = [...container.querySelectorAll("[data-hub]")];
 
+  let busy = false;
+
   async function activate(id) {
-    buttons.forEach((b) => b.classList.toggle("on", b.dataset.hub === id));
+    // One render at a time: a slow earlier tab must not paint over a newer one.
+    if (busy) return;
+    busy = true;
+    buttons.forEach((b) => {
+      b.classList.toggle("on", b.dataset.hub === id);
+      b.disabled = true;
+    });
     body.innerHTML = "";
     const tab = tabs.find(([tid]) => tid === id) || tabs[0];
     try {
       await tab[2](body, ctx);
     } catch (err) {
       body.innerHTML = errorState(err.message);
+    } finally {
+      busy = false;
+      buttons.forEach((b) => (b.disabled = false));
     }
   }
 
