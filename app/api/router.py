@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api import auth, challenges, dashboards, employees, evaluations, operations, organization, reports, schedules, system, tasks, uploads, config_center, mcp, ai
+from app.api import auth, challenges, dashboards, employees, evaluations, operations, organization, reports, schedules, search, system, tasks, uploads, config_center, mcp, ai
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(system.router)
@@ -16,6 +16,7 @@ api_router.include_router(tasks.router)
 api_router.include_router(evaluations.router)
 api_router.include_router(operations.router)
 api_router.include_router(dashboards.router)
+api_router.include_router(search.router)
 api_router.include_router(reports.router)
 api_router.include_router(schedules.router)
 api_router.include_router(config_center.router)

@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     INITIAL_ADMIN_PASSWORD: str = "Admin@12345!"
 
     # Latest published Windows desktop build (bump together with native/desktop).
-    DESKTOP_APP_VERSION: str = "1.4.0"
+    DESKTOP_APP_VERSION: str = "1.5.0"
 
     model_config = SettingsConfigDict(
         env_file=".env",

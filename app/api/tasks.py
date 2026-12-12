@@ -16,6 +16,7 @@ from app.models.task import Task
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate, TaskVerifyRequest
 from app.services.challenge_service import record_event, record_for_employee
+from app.services.notification_service import notify
 
 router = APIRouter(prefix="/tasks", tags=["Tasks & Delivery"])
 
@@ -158,6 +159,16 @@ def create_task(
         details={"task_code": task.task_code, "employee_id": emp.id},
         request=request,
     )
+    if emp.user_id:
+        notify(
+            db,
+            emp.user_id,
+            "New task assigned",
+            f"{task.title} ({task.task_code}) is assigned to you.",
+            category="task",
+            link_view="tasks",
+            employee_id=emp.id,
+        )
     db.commit()
     db.refresh(task)
     return _task_to_out(task, emp)

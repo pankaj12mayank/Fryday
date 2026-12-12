@@ -96,7 +96,7 @@ def test_first_run_setup_wizard(test_env):
     login_headers(client, "owner@company.com", "Owner12345!")
 
 
-def test_invite_and_forced_password_change(test_env):
+def test_invite_link_and_forced_password_change(test_env):
     client, _ = test_env
     admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
 
@@ -108,26 +108,62 @@ def test_invite_and_forced_password_change(test_env):
     assert invited.status_code == 201, invited.text
     data = invited.json()
     assert data["user"]["must_change_password"] is True
-    temporary_password = data["temporary_password"]
+    token = data["join_url"].split("join=", 1)[1]
 
-    invitee_h = login_headers(client, "invitee@company.com", temporary_password)
-    me = client.get("/api/auth/me", headers=invitee_h)
-    assert me.json()["must_change_password"] is True
+    info = client.get(f"/api/join/{token}")
+    assert info.status_code == 200
+    assert info.json()["email"] == "invitee@company.com"
 
-    changed = client.post(
-        "/api/auth/set-password",
-        headers=invitee_h,
-        json={"new_password": "MyOwnPass123!"},
-    )
-    assert changed.status_code == 200, changed.text
-    assert client.get("/api/auth/me", headers=invitee_h).json()["must_change_password"] is False
+    joined = client.post(f"/api/join/{token}", json={"password": "MyOwnPass123!"})
+    assert joined.status_code == 200, joined.text
+    assert joined.json()["user"]["must_change_password"] is False
+    invitee_h = {"Authorization": f"Bearer {joined.json()['access_token']}"}
 
-    # No second forced change once the password is set.
-    rejected = client.post(
-        "/api/auth/set-password",
-        headers=invitee_h,
-        json={"new_password": "AnotherPass123!"},
-    )
-    assert rejected.status_code == 400
+    # The invite link is single use.
+    assert client.get(f"/api/join/{token}").status_code == 404
+    assert client.get("/api/join/not-a-real-token-at-all").status_code == 404
 
     login_headers(client, "invitee@company.com", "MyOwnPass123!")
+
+    # Accounts created by an admin with an initial password must change it.
+    created = client.post(
+        "/api/users",
+        headers=admin_h,
+        json={"email": "forced@company.com", "full_name": "Forced Change", "password": "Password123!", "role": "employee"},
+    )
+    assert created.status_code == 201
+    forced_h = login_headers(client, "forced@company.com", "Password123!")
+    assert client.get("/api/auth/me", headers=forced_h).json()["must_change_password"] is True
+    changed = client.post("/api/auth/set-password", headers=forced_h, json={"new_password": "MyOwnPass123!"})
+    assert changed.status_code == 200, changed.text
+    assert client.get("/api/auth/me", headers=forced_h).json()["must_change_password"] is False
+
+    # No second forced change once the password is set.
+    rejected = client.post("/api/auth/set-password", headers=forced_h, json={"new_password": "AnotherPass123!"})
+    assert rejected.status_code == 400
+    assert invitee_h
+
+
+def test_global_search_is_role_scoped(test_env):
+    client, _ = test_env
+    admin_h = login_headers(client, "admin@teampulse.com", "Admin@12345!")
+
+    # Too short a query is rejected by validation.
+    assert client.get("/api/search?q=a", headers=admin_h).status_code == 422
+
+    res = client.get("/api/search?q=admin", headers=admin_h)
+    assert res.status_code == 200
+    body = res.json()
+    assert any("admin@teampulse.com" in row["sub"] for row in body["users"])
+
+    created = client.post(
+        "/api/users",
+        headers=admin_h,
+        json={"email": "searcher@company.com", "full_name": "Search Employee", "password": "Password123!", "role": "employee"},
+    )
+    assert created.status_code == 201
+    emp_h = login_headers(client, "searcher@company.com", "Password123!")
+    scoped = client.get("/api/search?q=admin", headers=emp_h)
+    assert scoped.status_code == 200
+    # Employees cannot browse the account directory.
+    assert scoped.json()["users"] == []

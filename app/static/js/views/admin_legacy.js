@@ -194,26 +194,34 @@ export async function renderUsersView(container, { user }) {
           })
         );
         closeModal();
+        const joinLink = `${window.location.origin}${res.join_url}`;
+        const isLocalAddress = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+        const expires = new Date(res.expires_at).toLocaleDateString();
         openModal(
           "Invitation created",
           `<div class="form-stack">
             <p class="mu" style="margin:0;font-size:13px">
               Account for <strong>${esc(res.user.email)}</strong> (${esc(res.user.role)}) is ready.
-              Share this temporary password privately; it is shown only once.
+              Share this one-time link privately &mdash; the member sets their own password when they open it.
             </p>
             <div class="form-group">
-              <label>Temporary password</label>
-              <input id="invite-temp-pw" readonly value="${esc(res.temporary_password)}" />
+              <label>Join link (expires ${esc(expires)})</label>
+              <input id="invite-link" readonly value="${esc(joinLink)}" />
             </div>
-            <button type="button" class="btn pri" id="invite-copy">Copy password</button>
+            ${
+              isLocalAddress
+                ? `<p class="mu" style="margin:0;font-size:12px">This link uses <b>localhost</b>, which only works on this computer. Open Fryday with your team address (LAN IP or domain) before copying the link.</p>`
+                : ""
+            }
+            <button type="button" class="btn pri" id="invite-copy">Copy link</button>
           </div>`
         );
         document.getElementById("invite-copy").onclick = async () => {
           try {
-            await navigator.clipboard.writeText(res.temporary_password);
-            toast("Temporary password copied.", "ok");
+            await navigator.clipboard.writeText(joinLink);
+            toast("Join link copied.", "ok");
           } catch {
-            toast("Copy failed. Select the password and copy it manually.", "er");
+            toast("Copy failed. Select the link and copy it manually.", "er");
           }
         };
         load();

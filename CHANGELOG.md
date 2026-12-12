@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0 - 2026-12-12
+
+### Team experience
+
+- Global search (Ctrl+K) across people, projects, tasks and accounts, role-scoped.
+- One-time invite links: admins share a link, members set their own password and join.
+- First-login onboarding tour for every role.
+- Mobile quick bar (Today, Tasks/EOD, Search, Alerts) and desktop-native notifications.
+- Notifications for new task assignments and kudos; the daily digest job stays server-side.
+
+### Docs and release
+
+- Detailed future scope in `docs/FUTURE_SCOPE.md`; simple free-to-paid deployment plan in `docs/DEPLOYMENT_PLAN_FREE_TO_PAID.md`.
+- Windows app 1.5.0 with LAN address + QR sharing, update prompt and offline-first launch.
+
 ## 1.4.0 - 2026-12-12
 
 ### Workspace onboarding

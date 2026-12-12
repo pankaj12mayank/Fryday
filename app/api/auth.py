@@ -1,5 +1,7 @@
 """Authentication, server-side session management, CSRF issuance, and user RBAC endpoints."""
 
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from uuid import uuid4
@@ -35,6 +37,8 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     InviteUserRequest,
     InviteUserResponse,
+    JoinCompleteRequest,
+    JoinInfo,
     LoginRequest,
     NewPasswordRequest,
     ResetPasswordRequest,
@@ -192,20 +196,28 @@ def _guard_role_assignment(db: Session, current_user: User, role: str) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Project Manager cannot assign this role.")
 
 
-def _generate_temporary_password() -> str:
-    """A one-time password that always satisfies the default policy."""
-    import secrets
-    import string
+def _hash_invite_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    alphabet = string.ascii_letters + string.digits
-    while True:
-        candidate = "Fd-" + "".join(secrets.choice(alphabet) for _ in range(10)) + "!7"
-        if (
-            any(ch.isupper() for ch in candidate)
-            and any(ch.islower() for ch in candidate)
-            and any(ch.isdigit() for ch in candidate)
-        ):
-            return candidate
+
+def _pending_invite(db: Session, token: str) -> User:
+    """Resolve a one-time join token to its invited account."""
+    raw = (token or "").strip()
+    if len(raw) < 20:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This invite link is invalid.")
+    user = db.query(User).filter(User.invite_token_hash == _hash_invite_token(raw)).first()
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This invite link is invalid or has already been used.",
+        )
+    expires_at = _aware_utc(user.invite_expires_at)
+    if expires_at and expires_at < _now_utc():
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="This invite link has expired. Ask your administrator for a new one.",
+        )
+    return user
 
 
 def _complete_login(
@@ -769,6 +781,42 @@ def reset_password(
     return {"message": "Password reset successfully. Sign in with your new password."}
 
 
+@router.get("/join/{token}", response_model=JoinInfo)
+def join_info(token: str, db: Session = Depends(get_db)):
+    """Public details for a one-time team invite link."""
+    user = _pending_invite(db, token)
+    return JoinInfo(email=user.email, full_name=user.full_name, role=user.role)  # type: ignore[arg-type]
+
+
+@router.post("/join/{token}", response_model=TokenResponse)
+def join_workspace(
+    token: str,
+    payload: JoinCompleteRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Accept an invite: set the member's own password and sign them in."""
+    user = _pending_invite(db, token)
+    policy = get_security_policy(db)
+    ensure_password_policy(payload.password, min_length=policy.password_min_length)
+    user.password_hash = hash_password(payload.password)
+    user.must_change_password = False
+    user.invite_token_hash = None
+    user.invite_expires_at = None
+    if payload.full_name:
+        user.full_name = payload.full_name.strip()
+    log_audit(
+        db,
+        action="INVITE_ACCEPTED",
+        entity_type="user",
+        entity_id=user.id,
+        user=user,
+        request=request,
+    )
+    return _complete_login(user, request, response, db, policy, method="invite")
+
+
 @router.get("/users", response_model=list[UserBrief])
 def list_users(
     response: Response,
@@ -854,14 +902,18 @@ def invite_user(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A user with this email already exists.")
     _guard_role_assignment(db, current_user, payload.role)
 
-    temporary_password = _generate_temporary_password()
+    invite_token = secrets.token_urlsafe(32)
+    expires_at = _now_utc() + timedelta(days=7)
     user = User(
         email=email,
         full_name=payload.full_name.strip(),
-        password_hash=hash_password(temporary_password),
+        # Unusable password until the invite link is completed.
+        password_hash=hash_password(secrets.token_urlsafe(32)),
         role=payload.role,
         is_active=True,
         must_change_password=True,
+        invite_token_hash=_hash_invite_token(invite_token),
+        invite_expires_at=expires_at,
     )
     db.add(user)
     db.flush()
@@ -886,8 +938,9 @@ def invite_user(
     record_repeatable_event(db, current_user, "admin_action", "user_management")
     return InviteUserResponse(
         user=_to_user_brief(user, db),
-        temporary_password=temporary_password,
-        message="Share the temporary password privately. The member must change it on first sign-in.",
+        join_url=f"/?join={invite_token}",
+        expires_at=expires_at,
+        message="Share this one-time link privately. The member sets their own password when they open it.",
     )
 
 

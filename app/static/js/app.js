@@ -1,4 +1,5 @@
 import { apiFetch, clearAuthSession, getStoredUser, getToken, setAuthSession } from "./api.js";
+import { openCommandPalette } from "./command_palette.js";
 import { flushQueue, getQueuedCount, initOfflineSync } from "./offline.js";
 import {
   $,
@@ -170,12 +171,14 @@ function showAuth() {
   document.documentElement.classList.remove("booting");
   $("#app-shell")?.classList.add("hidden");
   $("#lgn")?.classList.add("on");
-  const resetFlow = new URLSearchParams(window.location.search).get("reset");
+  const params = new URLSearchParams(window.location.search);
+  const keepPanel = params.get("reset") || params.get("join");
   if ($("#s0")) $("#s0").style.display = "none";
   if ($("#s4")) $("#s4").style.display = "none";
-  if (!resetFlow) {
+  if (!keepPanel) {
     if ($("#s2")) $("#s2").style.display = "none";
     if ($("#s3")) $("#s3").style.display = "none";
+    if ($("#s5")) $("#s5").style.display = "none";
     if ($("#s1")) $("#s1").style.display = "block";
   }
   updateOfflineBar();
@@ -207,6 +210,81 @@ async function enterWorkspace() {
   flushQueue().catch(() => {});
   await navigate(defaultViewFor(currentUser));
   toast(`Welcome to Fryday · ${uiRoleLabel(currentUser.role)}`, "ok");
+  setTimeout(maybeShowOnboarding, 700);
+}
+
+function maybeShowOnboarding() {
+  if (!currentUser) return;
+  const key = `fryday_onboarding_v1_${currentUser.id}`;
+  try {
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+  } catch {
+    return;
+  }
+  const isAdmin = ["super_admin", "project_manager"].includes(currentUser.role);
+  const steps = [
+    {
+      icon: "👋",
+      title: `Welcome, ${currentUser.full_name.split(" ")[0]}`,
+      text: `You are signed in as ${uiRoleLabel(currentUser.role)}. Everything you see is scoped to your role.`,
+    },
+    {
+      icon: "☀️",
+      title: "Start with Today",
+      text: "The Today screen shows only what needs your action: exceptions, pending reviews and your own tasks.",
+    },
+    isAdmin
+      ? {
+          icon: "👥",
+          title: "Build your team",
+          text: "Open Users & Sessions → Invite Member. Share the one-time link; the member sets their own password.",
+        }
+      : {
+          icon: "🔔",
+          title: "Stay in the loop",
+          text: "Notifications and the daily digest keep you updated. Install the app for offline access and quick EOD.",
+        },
+    {
+      icon: "🔎",
+      title: "Find anything",
+      text: "Press Ctrl+K (or tap Search on mobile) to jump to people, tasks, projects and pages.",
+    },
+  ];
+  let index = 0;
+  const render = () => {
+    const step = steps[index];
+    openModal(
+      "Getting started",
+      `<div class="onb-step">
+        <div class="onb-icon">${step.icon}</div>
+        <h4>${esc(step.title)}</h4>
+        <p>${esc(step.text)}</p>
+        <div class="onb-dots">${steps.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
+        <div class="row" style="justify-content:space-between;margin-top:6px">
+          <button type="button" class="btn" id="onb-skip">Skip</button>
+          <div class="row">
+            ${index > 0 ? '<button type="button" class="btn" id="onb-back">Back</button>' : ""}
+            <button type="button" class="btn pri" id="onb-next">${index === steps.length - 1 ? "Finish" : "Next"}</button>
+          </div>
+        </div>
+      </div>`
+    );
+    document.getElementById("onb-skip").onclick = () => closeModal();
+    document.getElementById("onb-back")?.addEventListener("click", () => {
+      index -= 1;
+      render();
+    });
+    document.getElementById("onb-next").onclick = () => {
+      if (index === steps.length - 1) {
+        closeModal();
+        return;
+      }
+      index += 1;
+      render();
+    };
+  };
+  render();
 }
 
 function showApp() {
@@ -214,6 +292,7 @@ function showApp() {
   $("#lgn")?.classList.remove("on");
   $("#app-shell")?.classList.remove("hidden");
   updateOfflineBar();
+  startNotificationPolling();
 }
 
 function buildSidebar() {
@@ -241,6 +320,40 @@ function buildSidebar() {
   foot.className = "sb-foot";
   foot.innerHTML = `<div style="font-size:12.5px;font-weight:700">${esc(currentUser.full_name)}</div>${challengeSidebarChip()}<div class="sb-credit">© ${new Date().getFullYear()} Fryday · Powered by SSP</div>`;
   sb.append(foot);
+  renderQuickBar();
+}
+
+function renderQuickBar() {
+  const bar = $("#quick-bar");
+  if (!bar || !currentUser) return;
+  const actions =
+    uiRoleKey(currentUser.role) === "emp"
+      ? [
+          ["today", "☀️", "Today"],
+          ["my_eod", "📝", "EOD"],
+          ["search", "🔍", "Search"],
+          ["alerts", "🔔", "Alerts"],
+        ]
+      : [
+          ["today", "☀️", "Today"],
+          ["tasks", "📌", "Tasks"],
+          ["search", "🔍", "Search"],
+          ["alerts", "🔔", "Alerts"],
+        ];
+  bar.innerHTML = actions
+    .map(
+      ([id, icon, label]) =>
+        `<button type="button" data-quick="${id}" class="${currentView === id ? "on" : ""}"><span>${icon}</span>${label}</button>`
+    )
+    .join("");
+  bar.querySelectorAll("button").forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.dataset.quick;
+      if (id === "search") openCommandPalette(navigate);
+      else if (id === "alerts") openNotifications();
+      else navigate(id);
+    };
+  });
 }
 
 export async function navigate(viewId, params = {}) {
@@ -288,9 +401,84 @@ async function refreshNotificationsCount() {
   }
 }
 
+async function openNotifications() {
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch(() => {});
+  }
+  try {
+    const items = await apiFetch("/api/notifications");
+    openModal(
+      "Notifications",
+      `<div class="form-stack">
+        <div style="display:flex;justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" id="notif-mark-all">Mark All Read</button>
+        </div>
+        ${
+          items.length
+            ? items
+                .map(
+                  (n) => `<div class="ev-box" style="${n.is_read ? "opacity:0.65;" : "border-left:4px solid var(--ac);"}">
+                    <strong>${esc(n.title)}</strong> <small class="mu">(${esc(n.category)})</small><br/>
+                    <small>${esc(n.message)}</small>
+                  </div>`
+                )
+                .join("")
+            : `<div class="empty-state">No notifications yet.</div>`
+        }
+      </div>`
+    );
+    $("#notif-mark-all")?.addEventListener("click", async () => {
+      const res = await apiFetch("/api/notifications/read-all", { method: "POST" });
+      refreshNotificationsCount();
+      closeModal();
+      toast(res?.queued ? "Notifications marked read offline and will sync later." : "Notifications marked read.", res?.queued ? "wr" : "ok");
+    });
+  } catch (err) {
+    toast(err.message, "er");
+  }
+}
+
+let lastUnreadCount = null;
+let notificationTimer = null;
+
+async function pollNotifications() {
+  if (!currentUser) return;
+  try {
+    const items = await apiFetch("/api/notifications?unread_only=true");
+    const count = items.length;
+    const badge = $("#notif-count");
+    if (badge) badge.textContent = String(count);
+    if (lastUnreadCount !== null && count > lastUnreadCount && items[0]) {
+      const latest = items[0];
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          const note = new Notification(latest.title, { body: latest.message, tag: `fryday-${latest.id}` });
+          note.onclick = () => {
+            window.focus();
+            openNotifications();
+          };
+        } catch {
+          // notification unavailable; the toast below still informs the user
+        }
+      }
+      toast(`${latest.title}: ${latest.message}`, "in");
+    }
+    lastUnreadCount = count;
+  } catch {
+    // offline or server unreachable
+  }
+}
+
+function startNotificationPolling() {
+  if (notificationTimer) return;
+  notificationTimer = setInterval(pollNotifications, 60000);
+  pollNotifications();
+}
+
 async function checkSession() {
-  if (new URLSearchParams(window.location.search).get("reset")) {
-    // A reset link must open the reset panel, even if a session is stored.
+  const entryParams = new URLSearchParams(window.location.search);
+  if (entryParams.get("reset") || entryParams.get("join")) {
+    // Reset and invite links must open their panels, even if a session is stored.
     showAuth();
     return;
   }
@@ -606,6 +794,66 @@ function initLoginScreen() {
     }
   });
 
+  // Team invite link (?join=...): show the join panel with the invited details.
+  const joinToken = new URLSearchParams(window.location.search).get("join");
+  if (joinToken) {
+    $("#s1").style.display = "none";
+    $("#s2").style.display = "none";
+    $("#s3").style.display = "none";
+    $("#s5").style.display = "block";
+    apiFetch(`/api/join/${encodeURIComponent(joinToken)}`)
+      .then((info) => {
+        $("#join-name").value = info.full_name || "";
+        $("#join-email").value = info.email || "";
+        $("#join-sub").textContent = `You are joining as ${String(info.role || "").replace("_", " ")}. Set your password to continue.`;
+      })
+      .catch((err) => {
+        const errBox = $("#join-error");
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+        const submit = $("#join-form")?.querySelector('button[type="submit"]');
+        if (submit) submit.disabled = true;
+      });
+
+    $("#join-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const errBox = $("#join-error");
+      errBox.classList.add("hidden");
+      const fullName = $("#join-name").value.trim();
+      const password = $("#join-pw").value;
+      const confirm = $("#join-pw2").value;
+      if (fullName.length < 2) {
+        shakeField($("#f5a"), "Enter your full name.");
+        return;
+      }
+      if (password.length < 8) {
+        shakeField($("#f5b"), "Password must be at least 8 characters.");
+        return;
+      }
+      if (password !== confirm) {
+        shakeField($("#f5c"), "The two passwords do not match.");
+        return;
+      }
+      loader.show();
+      try {
+        const res = await apiFetch(`/api/join/${encodeURIComponent(joinToken)}`, {
+          method: "POST",
+          body: { password, full_name: fullName },
+        });
+        setAuthSession(res.access_token, res.user, res.csrf_token || null);
+        currentUser = res.user;
+        window.history.replaceState({}, "", window.location.pathname);
+        $("#s5").style.display = "none";
+        await enterWorkspace();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      } finally {
+        loader.hide();
+      }
+    });
+  }
+
   $("#bk2").onclick = () => {
     pending2faToken = null;
     pending2faUser = null;
@@ -823,6 +1071,7 @@ function bindGlobalEvents() {
         } finally {
           clearAuthSession();
           currentUser = null;
+          lastUnreadCount = null;
           loader.hide();
           showAuth();
         }
@@ -860,39 +1109,14 @@ function bindGlobalEvents() {
     });
   };
 
-  $("#btn-notifications").onclick = async () => {
-    try {
-      const items = await apiFetch("/api/notifications");
-      openModal(
-        "Notifications",
-        `<div class="form-stack">
-          <div style="display:flex;justify-content:flex-end;">
-            <button type="button" class="btn btn-sm" id="notif-mark-all">Mark All Read</button>
-          </div>
-          ${
-            items.length
-              ? items
-                  .map(
-                    (n) => `<div class="ev-box" style="${n.is_read ? "opacity:0.65;" : "border-left:4px solid var(--ac);"}">
-                      <strong>${esc(n.title)}</strong> <small class="mu">(${esc(n.category)})</small><br/>
-                      <small>${esc(n.message)}</small>
-                    </div>`
-                  )
-                  .join("")
-              : `<div class="empty-state">No notifications yet.</div>`
-          }
-        </div>`
-      );
-      $("#notif-mark-all")?.addEventListener("click", async () => {
-        const res = await apiFetch("/api/notifications/read-all", { method: "POST" });
-        refreshNotificationsCount();
-        closeModal();
-        toast(res?.queued ? "Notifications marked read offline and will sync later." : "Notifications marked read.", res?.queued ? "wr" : "ok");
-      });
-    } catch (err) {
-      toast(err.message, "er");
+  $("#btn-notifications").onclick = openNotifications;
+  $("#btn-search")?.addEventListener("click", () => openCommandPalette(navigate));
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      openCommandPalette(navigate);
     }
-  };
+  });
 
   window.addEventListener("fryday:unauthorized", () => {
     currentUser = null;

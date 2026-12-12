@@ -26,6 +26,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Set for accounts created with a temporary password (invite, admin reset).
     must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # One-time team invite link (hash only; the raw token is shown once).
+    invite_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Brute-force protection (configurable via Config Center -> Security)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

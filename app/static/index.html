@@ -260,6 +260,34 @@
             <button type="button" class="btn" id="reset-cancel" style="width:100%;margin-top:8px">← Back to sign in</button>
           </form>
         </div>
+        <div id="s5" style="display:none">
+          <h2 style="margin:0 0 4px;font-size:26px">Join your team</h2>
+          <p class="mu" style="margin:0 0 14px" id="join-sub">Set your password to join this workspace.</p>
+          <form id="join-form" novalidate>
+            <div class="fd" id="f5a">
+              <label for="join-name">Full name</label>
+              <input id="join-name" type="text" autocomplete="name" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd">
+              <label for="join-email">Work email</label>
+              <input id="join-email" type="email" readonly />
+            </div>
+            <div class="fd" id="f5b">
+              <label for="join-pw">Password</label>
+              <input id="join-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
+              <div class="em"></div>
+            </div>
+            <div class="fd" id="f5c">
+              <label for="join-pw2">Confirm password</label>
+              <input id="join-pw2" type="password" autocomplete="new-password" placeholder="Repeat the password" required />
+              <div class="em"></div>
+            </div>
+            <div id="join-error" class="alert alert-er hidden mb"></div>
+            <button type="submit" class="btn pri" style="width:100%;padding:12px">Join workspace</button>
+          </form>
+        </div>
+
         <div id="s4" style="display:none">
           <h2 style="margin:0 0 4px;font-size:26px">Set your own password</h2>
           <p class="mu" style="margin:0 0 14px">
@@ -333,6 +361,7 @@
         </div>
         <div class="row">
           <select class="mnav" id="mn" aria-label="Navigate page"></select>
+          <button type="button" class="btn btn-sm" id="btn-search" title="Search (Ctrl+K)" aria-label="Search">🔍</button>
           <button type="button" class="btn btn-sm" id="btn-notifications" aria-label="Notifications">
             🔔 <span id="notif-count">0</span>
           </button>
@@ -343,6 +372,7 @@
       </header>
       <div id="view-container"></div>
     </main>
+    <nav class="quick-bar" id="quick-bar" aria-label="Quick actions"></nav>
   </div>
 
   <!-- Reusable Glass Modal -->

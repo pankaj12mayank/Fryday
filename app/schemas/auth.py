@@ -79,8 +79,25 @@ class InviteUserRequest(BaseModel):
 
 class InviteUserResponse(BaseModel):
     user: UserBrief
-    temporary_password: str
+    join_url: str
+    expires_at: datetime
     message: str
+
+
+class JoinInfo(BaseModel):
+    email: EmailStr
+    full_name: str
+    role: RoleType
+
+
+class JoinCompleteRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _check_password_policy(v)
 
 
 class TokenResponse(BaseModel):

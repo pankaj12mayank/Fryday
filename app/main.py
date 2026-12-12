@@ -128,7 +128,12 @@ def create_app() -> FastAPI:
                     )
 
         # Double-submit CSRF enforcement for cookie-based mutations (and explicit CSRF-header checks)
-        if method in _UNSAFE_METHODS and path.startswith("/api/") and path not in _CSRF_EXEMPT_PATHS:
+        if (
+            method in _UNSAFE_METHODS
+            and path.startswith("/api/")
+            and path not in _CSRF_EXEMPT_PATHS
+            and not path.startswith("/api/join/")
+        ):
             has_bearer = (request.headers.get("authorization") or "").lower().startswith("bearer ")
             cookie_access = request.cookies.get(ACCESS_COOKIE_NAME) or request.cookies.get("teampulse_access")
             cookie_csrf = request.cookies.get(CSRF_COOKIE_NAME) or request.cookies.get("teampulse_csrf")

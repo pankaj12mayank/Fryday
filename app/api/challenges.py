@@ -17,6 +17,7 @@ from app.services.challenge_service import (
     list_kudos,
     refresh_user,
 )
+from app.services.notification_service import notify
 from app.services.settings_service import get_bool_setting, get_settings_map
 
 router = APIRouter(prefix="/challenges", tags=["Challenges"])
@@ -94,6 +95,15 @@ def send_kudos(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    notify(
+        db,
+        kudos.to_user_id,
+        "Kudos received",
+        f"{current_user.full_name} sent you kudos: {kudos.message}",
+        category="kudos",
+        link_view="today",
+    )
+    db.commit()
     return {
         "id": kudos.id,
         "from_user_id": kudos.from_user_id,
