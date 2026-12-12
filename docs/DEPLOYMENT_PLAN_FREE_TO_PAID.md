@@ -106,6 +106,8 @@ Do not start Phase 3 before Phase 1 runs daily for your own team.
 
 ## 7. Go-live checklist
 
+Step-by-step commands ke liye: [`GO_LIVE_CHECKLIST.md`](GO_LIVE_CHECKLIST.md)
+
 - [ ] `.env` has strong secrets (no defaults).
 - [ ] `docker compose ps` shows all services healthy.
 - [ ] `/api/health` returns healthy.

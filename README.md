@@ -474,6 +474,8 @@ A full A-to-Z review — architecture, security, RBAC/scoping, tests, ops, docs,
 ## Documentation
 
 - [Audit Report & Roadmap](docs/AUDIT_REPORT.md)
+- [Go-Live Checklist (Windows / LAN, step by step)](docs/GO_LIVE_CHECKLIST.md)
+- [Deployment Plan (free first, paid later)](docs/DEPLOYMENT_PLAN_FREE_TO_PAID.md)
 - [Deployment Guide (VPS / Oracle / S3 backups)](docs/DEPLOY.md)
 - [Deployment & Operations](docs/DEPLOYMENT_AND_OPERATIONS.md)
 - [REST API & Role Permissions](docs/API_DOCUMENTATION.md)
